@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#0a1620">
+  <meta name="theme-color" content="#1b2420">
   <title>Dumb and Dumber</title>
   <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
@@ -17,11 +17,11 @@
     <span id="tools"></span>
   </header>
   <main class="phone">
-    <form class="card stack" id="joinForm" hidden>
-      <h2>Mitspielen</h2>
-      <label>Raumcode <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{4}"></label>
+    <form class="stack" id="joinForm" hidden>
+      <div class="stage-head"><h1>Mitspielen</h1></div>
+      <label>Raumcode <input class="code-input" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{4}" placeholder="ABCD"></label>
       <label>Dein Name <input id="name" maxlength="20" autocomplete="nickname" required></label>
-      <button class="primary" type="submit">Beitreten</button>
+      <button class="primary big" type="submit">Beitreten</button>
       <p class="hint error" id="joinError" role="alert"></p>
     </form>
     <div id="me" class="me" hidden></div>

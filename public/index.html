@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1b2420">
   <title>Dumb and Dumber</title>
   <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
@@ -12,13 +13,15 @@
   <main class="home">
     <h1 class="logo">Dumb <span>and</span> Dumber</h1>
     <p class="tagline">Reihum Fragen, am Ende stimmt ihr ab, wer die dümmste Antwort hatte. Wer die meisten Stimmen kriegt, verliert ein Leben.</p>
-    <form class="card stack" id="join" action="/play.html" method="get">
+    <form class="stack" id="join" action="/play.html" method="get">
       <h2>Mitspielen</h2>
-      <label>Raumcode <input name="r" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{4}" placeholder="ABCD"></label>
-      <button class="primary" type="submit">Beitreten</button>
+      <label>Raumcode vom Bildschirm des Hosts
+        <input class="code-input" name="r" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{4}" placeholder="ABCD">
+      </label>
+      <button class="primary big" type="submit">Beitreten</button>
     </form>
-    <a class="card link-card" href="/host.html">
-      <h2>Spiel leiten</h2>
+    <a class="lead-link" href="/host.html">
+      <strong>Spiel leiten</strong>
       <span class="hint">Raum öffnen, Fragen stellen, Antworten bewerten</span>
     </a>
   </main>

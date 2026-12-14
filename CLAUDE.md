@@ -25,4 +25,4 @@ Eigenes Spiel, nur das Prinzip ist von Quizshows mit Abwahl inspiriert. Keine Na
 - Sounds sind selbst erzeugt (Web Audio in `public/js/common.js`), keine Audiodateien.
 - Umgebungsvariablen: `SITE_PASSWORD` (Pflicht, ≥ 10 Zeichen), `TRUST_PROXY=1` hinter Coolify/Traefik, `PORT` (Standard 3000).
 - Tests: `npm test` (Unit + Playwright-Browser mit Host und mehreren Handys). CI führt dasselbe aus und baut das Docker-Image.
-- Design: dunkler Tintengrund, Senfgelb `--accent`, Grün/Koralle nur für richtig/falsch, Leben als gelbe Punkte. Systemschrift, keine Webfonts.
+- Design „Klassenarbeit“ (Dez. 2026): Grund ist die dunkle Schultafel, Bleistiftgelb `--gelb` nur für „du/dran/Aktion“, Grün/Rot nur für richtig/falsch. Antworten sind Zettel auf Karopapier in Kuli-Blau (`E.slip`), der Host korrigiert wie mit dem Stift: Haken oder Durchstreichen (`E.mark`, einzige Animation). Stimmen als Strichliste (`E.tally`), Leben als gelbe Punkte. Handschrift Shantell Sans (OFL, selbst gehostet in `public/fonts`) nur für Logo, Zettel, Raumcode und Sieger; alles andere Systemschrift. Keine Versalien-Labels, keine Karten-Kästen um alles.

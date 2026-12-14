@@ -49,7 +49,7 @@
   const qtext = $('#qtext');
   function poolInfo() {
     const open = pool.filter((x) => !x.used).length;
-    $('#qinfo').textContent = pool.length ? `${pool.length} Fragen, davon ${open} noch offen.` : 'Noch keine Fragen. Du kannst sie auch spontan eintippen.';
+    $('#qinfo').textContent = pool.length ? `${pool.length} Fragen, ${open} offen` : 'noch leer, Fragen gehen auch spontan';
   }
   function setPool(list) {
     // Notizen und „gestellt“-Markierung bleiben erhalten, wenn dieselbe Frage wieder auftaucht
@@ -126,13 +126,16 @@
     if (pick < 0 || !pool[pick] || draft !== pool[pick].q) return null;
     const x = pool[pick];
     if (!x.a && !x.note) return null;
-    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, x.note ? el('span', ' · ' + x.note) : null);
+    return solutionNode(x);
+  }
+  function solutionNode(x) {
+    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, x.note ? el('span', x.note) : null);
   }
   // Lösung zur gestellten Frage (für die Bewertung)
   function solutionFor(question) {
     const x = pool.find((q) => q.q === question);
     if (!x || (!x.a && !x.note)) return null;
-    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, x.note ? el('span', ' · ' + x.note) : null);
+    return solutionNode(x);
   }
 
   function lobby() {
@@ -150,13 +153,13 @@
       el('label.check', el('input', { type: 'checkbox', 'data-key': 'reveal', checked: st.reveal }), 'Antworten nach der Bewertung allen zeigen'));
     const n = s.players.filter((p) => !p.spectator).length;
     return el('div.lobby',
-      header('Raum ' + room, 'Beitreten'),
+      header('Kommt rein', n ? `${n} ${n === 1 ? 'Spieler ist' : 'Spieler sind'} da` : 'Noch niemand da'),
       el('div.join-box', qr, el('div',
-        el('p', 'Handy-Kamera auf den Code oder öffnen:'),
-        el('p.big-link', location.host + '/play.html?r=' + room),
-        el('p.hint', 'Raumcode ', el('strong.code', room)))),
-      form,
-      el('div.actions', btn(n < 2 ? 'Warte auf Spieler …' : `Spiel starten (${n} Spieler)`, () => act('start'), 'primary.big', { disabled: n < 2 })));
+        el('p.hint', 'Raumcode'),
+        el('p.bigcode', { 'aria-label': 'Raumcode ' + room.split('').join(' ') }, room.split('').map((c) => el('span', c))),
+        el('p', 'QR-Code scannen oder ', el('span.big-link', location.host), ' öffnen und den Code eintippen.'))),
+      el('div.actions', btn(n < 2 ? 'Warte auf mindestens 2 Spieler' : `Spiel starten (${n} Spieler)`, () => act('start'), 'primary.big', { disabled: n < 2 })),
+      form);
   }
 
   function saveSettings(ev) {
@@ -185,7 +188,7 @@
     return svg;
   }
 
-  function roundInfo() { return `Runde ${s.round} · Frage ${s.turnNo} von ${s.turnCount}`; }
+  function roundInfo() { return `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`; }
 
   function turn() {
     const key = `${s.round}:${s.turnNo}`;
@@ -203,18 +206,18 @@
     setTimeout(() => ta.focus(), 0);
     return el('div',
       header(name(s.turnPlayer) + ' ist dran', roundInfo()),
-      upcoming(),
       ta, solution(),
       pool.length && pick < 0 ? el('p.hint', 'Alle Fragen aus dem Pool sind schon gestellt. Tipp eine ein oder setz sie unter Fragenliste wieder auf offen.') : null,
       el('div.actions',
         btn('Frage stellen', ask, 'primary.big'),
         pool.length ? btn('Andere Frage', () => { nextPick(); render(); }) : null,
-        btn('Spieler überspringen', () => act('next'), 'ghost')));
+        btn('Spieler überspringen', () => act('next'), 'ghost')),
+      upcoming());
   }
 
   function upcoming() {
     if (!s.upcoming.length) return null;
-    return el('p.hint', 'Danach: ', s.upcoming.map(name).join(', '));
+    return el('p.upcoming', 'Danach: ', el('b', s.upcoming.map(name).join(', ')));
   }
 
   function answer() {
@@ -230,50 +233,48 @@
     return el('div',
       header('Antwort von ' + name(s.current.playerId), roundInfo()),
       el('p.question.small', s.current.question),
-      el('p.answer' + (a ? '' : '.empty'), a || 'Keine Antwort (Zeit abgelaufen)'),
+      E.slip(a, { emptyText: 'Keine Antwort (Zeit abgelaufen)' }),
       solutionFor(s.current.question),
       el('div.actions.judge',
-        btn('Richtig (R)', () => act('judge', { ok: true }), 'right.big'),
-        btn('Falsch (F)', () => act('judge', { ok: false }), 'wrong.big')));
+        btn(['Richtig ', el('kbd', 'R')], () => act('judge', { ok: true }), 'right.big', { 'aria-keyshortcuts': 'R' }),
+        btn(['Falsch ', el('kbd', 'F')], () => act('judge', { ok: false }), 'wrong.big', { 'aria-keyshortcuts': 'F' })));
   }
 
   function reveal() {
     const c = s.current;
     return el('div.reveal.' + (c.verdict || 'skip'),
-      header(E.verdictText(c.verdict), roundInfo()),
+      header(E.verdictText(c.verdict), name(c.playerId) + ', ' + roundInfo()),
       el('p.question.small', c.question),
-      c.answer !== undefined ? el('p.answer' + (c.answer ? '' : '.empty'), c.answer || 'Keine Antwort') : null,
-      el('div.actions', btn(s.turnNo >= s.turnCount ? 'Zur Abstimmung (Leertaste)' : 'Nächste Frage (Leertaste)', () => act('next'), 'primary.big')));
+      c.answer !== undefined ? E.slip(c.answer, { verdict: c.verdict, mark: true }) : null,
+      el('div.actions', btn([s.turnNo >= s.turnCount ? 'Zur Abstimmung ' : 'Nächste Frage ', el('kbd', 'Leertaste')], () => act('next'), 'primary.big', { 'aria-keyshortcuts': 'Space' })));
   }
 
-  function historyList() {
-    return el('ol.history', s.history.map((h) => el('li.' + (h.verdict || 'skip'),
-      el('span.who', name(h.playerId)),
-      el('span.q', h.question),
-      el('span.a', h.answer || '–'),
-      el('span.v', E.verdictText(h.verdict)))));
+  // Alle Antworten der Runde, nach Spieler sortiert (so sieht es auch das Handy)
+  function sheets() {
+    const ids = [...new Set(s.history.map((h) => h.playerId))].filter((id) => !s.runoff || s.runoff.includes(id));
+    return el('ul.sheets', ids.map((id) => el('li.sheet',
+      el('span.who', name(id)),
+      el('ul.slips', s.history.filter((h) => h.playerId === id).map((h) => el('li',
+        el('span.q', h.question),
+        el('span.slip.mini.' + (h.verdict || 'skip') + (h.answer ? '' : '.none'), el('span.txt', h.answer || (h.verdict ? 'keine Antwort' : 'übersprungen')))))))));
   }
 
   function vote() {
     const title = s.runoff ? 'Stichwahl: ' + s.runoff.map(name).join(' oder ') : 'Wer hatte die dümmste Antwort?';
     return el('div',
-      header(title, `Runde ${s.round} · Abstimmung`),
+      header(title, `Runde ${s.round}, Abstimmung`),
       el('div.vote-progress', el('strong', `${s.voters} von ${s.voterCount}`), ' haben abgestimmt'),
       timerNode(),
-      s.firstTally ? el('p.hint', 'Gleichstand: ', tallyText(s.firstTally)) : null,
-      historyList(),
-      el('div.actions', btn('Abstimmung beenden', () => act('closeVote'), 'primary')));
+      s.firstTally ? el('p.hint', 'Erste Abstimmung: ', tallyText(s.firstTally)) : null,
+      el('div.actions', btn('Abstimmung jetzt beenden', () => act('closeVote'))),
+      sheets());
   }
 
   const tallyText = (t) => t.map(([id, n]) => `${name(id)} ${n}`).join(', ');
 
   function tallyBars(tally) {
-    const max = Math.max(1, ...tally.map(([, n]) => n));
-    return el('ul.tally', tally.map(([id, n]) => {
-      const bar = el('span.bar');
-      bar.style.width = (n / max) * 100 + '%';
-      return el('li' + (s.result.losers.includes(id) ? '.loser' : ''), el('span.who', name(id)), el('span.track', bar), el('span.n', String(n)));
-    }));
+    return el('ul.tally', tally.map(([id, n]) => el('li' + (s.result.losers.includes(id) ? '.loser' : ''),
+      el('span.who', name(id)), E.tally(n))));
   }
 
   function resultText(r) {
@@ -288,9 +289,9 @@
   function result() {
     const r = s.result;
     return el('div.result',
-      header(resultText(r), `Runde ${s.round} · Ergebnis${r.runoff ? ' nach Stichwahl' : ''}`),
+      header(resultText(r), `Runde ${s.round}, Ergebnis${r.runoff ? ' nach Stichwahl' : ''}`),
       tallyBars(r.tally),
-      el('div.actions', btn('Nächste Runde (Leertaste)', () => act('nextRound'), 'primary.big')));
+      el('div.actions', btn(['Nächste Runde ', el('kbd', 'Leertaste')], () => act('nextRound'), 'primary.big', { 'aria-keyshortcuts': 'Space' })));
   }
 
   function over() {
@@ -316,6 +317,8 @@
       renderPlayers();
       return;
     }
+    // Fragenliste in der Lobby offen, im Spiel eingeklappt (lässt sich jederzeit aufklappen)
+    if ((stage.dataset.phase === 'lobby') !== (s.phase === 'lobby')) $('#qpanel').open = s.phase === 'lobby';
     stage.dataset.phase = s.phase;
     stage.dataset.turn = `${s.round}:${s.turnNo}`;
     stage.replaceChildren(VIEWS[s.phase]());

@@ -7,12 +7,12 @@ import { verifySession } from './lib/session.mjs';
 import { COOKIE, LOGIN_PATH, safeNext } from './lib/login-core.mjs';
 
 const LOGIN_API = '/api/login';
-// Styles und Icons braucht die Login-Seite selbst; sie enthalten nichts Geheimes.
-const PUBLIC_PREFIXES = ['/css/', '/icons/'];
-const LOGIN_CSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+// Styles, Schrift und Icons braucht die Login-Seite selbst; sie enthalten nichts Geheimes.
+const PUBLIC_PREFIXES = ['/css/', '/icons/', '/fonts/'];
+const LOGIN_CSP = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 // Ausgeliefert wird nur, was hier steht (Dateien aus public/). Alles andere antwortet mit 404.
 const ALLOWED_FILES = new Set(['/', '/index.html', '/host.html', '/play.html', LOGIN_PATH]);
-const ALLOWED_PREFIXES = ['/css/', '/js/', '/vendor/', '/icons/'];
+const ALLOWED_PREFIXES = ['/css/', '/js/', '/vendor/', '/icons/', '/fonts/'];
 const ALLOWED_API = new Set(['/api/ws', '/api/csp-report', LOGIN_API]);
 
 export function pathAllowed(pathname) {
@@ -58,11 +58,11 @@ function loginPage(next, error) {
 <body>
   <main class="home">
     <h1 class="logo">Dumb <span>and</span> Dumber</h1>
-    <p class="tagline">Privates Spiel. Bitte Passwort eingeben.</p>
-    <form class="card stack" method="post" action="${LOGIN_API}">
+    <p class="tagline">Privates Spiel. Das Passwort hat der Host.</p>
+    <form class="stack" method="post" action="${LOGIN_API}">
       <input type="hidden" name="next" value="${escapeHtml(next)}">
       <label>Passwort <input name="password" type="password" autocomplete="current-password" required autofocus></label>
-      <button class="primary" type="submit">Weiter</button>
+      <button class="primary big" type="submit">Weiter</button>
       ${error ? `<p class="hint error" role="alert">${escapeHtml(error)}</p>` : ''}
     </form>
   </main>

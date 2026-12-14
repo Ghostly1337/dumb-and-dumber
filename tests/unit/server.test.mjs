@@ -50,6 +50,9 @@ test('ohne Login: Login-Seite statt Spiel, API 401, unbekannte Pfade 404', async
     assert.equal((await fetch(base + '/lib/game.mjs')).status, 404);
     assert.equal((await fetch(base + '/package.json')).status, 404);
     assert.equal((await fetch(base + '/css/style.css')).status, 200);
+    const font = await fetch(base + '/fonts/shantell-sans.woff2');
+    assert.equal(font.status, 200);
+    assert.equal(font.headers.get('content-type'), 'font/woff2');
   });
 });
 

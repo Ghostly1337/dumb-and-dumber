@@ -109,7 +109,7 @@
   function turn() {
     const mineNext = s.turnPlayer === me;
     return el('div',
-      head(mineNext ? 'Gleich bist du dran!' : nameOf(s.turnPlayer) + ' ist dran', `Runde ${s.round} · Frage ${s.turnNo} von ${s.turnCount}`),
+      head(mineNext ? 'Gleich bist du dran!' : nameOf(s.turnPlayer) + ' ist dran', `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`),
       el('p.hint', 'Der Host stellt gleich die Frage.'));
   }
 
@@ -121,7 +121,7 @@
     const k = `${s.round}:${s.turnNo}`;
     if (k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate) navigator.vibrate(150); }
     if (draftKey !== k) { draftKey = k; draft = ''; }
-    const input = el('input.answer-input', { maxlength: 140, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'send', 'aria-label': 'Deine Antwort' });
+    const input = el('input.answer-input', { maxlength: 140, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'send', 'aria-label': 'Deine Antwort', placeholder: 'Deine Antwort' });
     input.value = draft;
     input.addEventListener('input', () => { draft = input.value; });
     const sendIt = (e) => {
@@ -142,16 +142,16 @@
     return el('div',
       head(c.playerId === me ? 'Der Host bewertet deine Antwort …' : 'Der Host bewertet …', `Runde ${s.round}`),
       el('p.question.small', c.question),
-      c.answer !== undefined ? el('p.answer' + (c.answer ? '' : '.empty'), c.answer || 'Keine Antwort') : null);
+      c.answer !== undefined ? E.slip(c.answer) : null);
   }
 
   function reveal() {
     const c = s.current;
-    const who = c.playerId === me ? 'Du' : nameOf(c.playerId);
+    const who = c.playerId === me ? 'Deine Antwort' : 'Antwort von ' + nameOf(c.playerId);
     return el('div.reveal.' + (c.verdict || 'skip'),
       head(E.verdictText(c.verdict), who),
       el('p.question.small', c.question),
-      c.answer !== undefined ? el('p.answer' + (c.answer ? '' : '.empty'), c.answer || 'Keine Antwort') : null);
+      c.answer !== undefined ? E.slip(c.answer, { verdict: c.verdict, mark: true }) : null);
   }
 
   function vote() {
@@ -167,8 +167,9 @@
       el('ul.vote-list', candidates.map((x) => el('li',
         el('button.vote' + (s.myVote === x.id ? '.chosen' : ''), { type: 'button', 'aria-pressed': String(s.myVote === x.id), onclick: () => conn.send({ op: 'vote', target: x.id }) },
           el('span.who', x.name),
-          el('span.answers', answersOf(x.id).map((h) => el('span.' + (h.verdict || 'skip'), h.answer !== undefined ? (h.answer || '(keine Antwort)') : E.verdictText(h.verdict)))))))),
-      el('p.hint', s.myVote ? 'Du kannst deine Stimme noch ändern.' : 'Tippe auf einen Namen.'),
+          el('span.slips', answersOf(x.id).map((h) => el('span.slip.mini.' + (h.verdict || 'skip') + (h.answer ? '' : '.none'),
+            el('span.txt', h.answer !== undefined ? (h.answer || 'keine Antwort') : E.verdictText(h.verdict))))))))),
+      el('p.hint', s.myVote ? 'Du kannst deine Stimme noch ändern.' : 'Tippe auf die Person mit der dümmsten Antwort.'),
       el('p.hint', `${s.voters} von ${s.voterCount} haben abgestimmt`));
   }
 
@@ -186,8 +187,8 @@
   }
 
   function result() {
-    return el('div.result', head(resultText(s.result), `Runde ${s.round} · Ergebnis`),
-      el('ul.tally.plain', s.result.tally.map(([id, n]) => el('li', `${nameOf(id)}: ${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`))));
+    return el('div.result', head(resultText(s.result), `Runde ${s.round}, Ergebnis`),
+      el('ul.tally', s.result.tally.map(([id, n]) => el('li' + (s.result.losers.includes(id) ? '.loser' : ''), el('span.who', nameOf(id)), E.tally(n)))));
   }
 
   function over() {
