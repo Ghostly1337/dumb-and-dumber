@@ -186,3 +186,41 @@ test('XSS: Namen und Fragen erscheinen als Text, nichts wird ausgeführt', async
   }
   assert.deepEqual(problems, []);
 });
+
+test('Bedienelemente markieren beim Klicken keinen Text, die Frage schon', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  const sel = (p) => p.evaluate(() => String(window.getSelection()));
+
+  // Klapp-Kopf „Fragenliste“ dreimal anklicken (wie Doppel-/Dreifachklick): nichts markiert
+  await host.locator('#qpanel summary').click({ clickCount: 3 });
+  assert.equal(await sel(host), '');
+  await host.locator('.bigcode').click({ clickCount: 3 });
+  assert.equal(await sel(host), '');
+
+  const ps = [];
+  for (const n of ['Ida', 'Jo']) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').waitFor();
+    ps.push(p);
+  }
+  await ps[0].locator('#me .pname').click({ clickCount: 3 });
+  assert.equal(await sel(ps[0]), '');
+
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+  await host.locator('.qinput').waitFor();
+  await host.fill('.qinput', 'Wie heißt die Hauptstadt von Island?');
+  await host.click('text=Frage stellen');
+  await host.locator('.pl .pname').first().click({ clickCount: 3 });
+  assert.equal(await sel(host), '');
+
+  // Die Frage selbst darf man weiter markieren und kopieren
+  await ps[0].locator('.question').click({ clickCount: 3 });
+  assert.match(await sel(ps[0]), /Hauptstadt von Island/);
+  assert.deepEqual(problems, []);
+});
