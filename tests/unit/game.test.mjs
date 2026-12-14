@@ -12,11 +12,10 @@ function setup(names = ['A', 'B', 'C'], settings = {}) {
 }
 const view = (g, id) => g.viewFor(id ? 'player' : 'host', id);
 // Eine Frage komplett durchspielen
-function play(g, ok = true, text = 'Antwort') {
+function play(g, ok = true) {
   const v = view(g);
   assert.equal(v.phase, 'turn');
   assert.ok(g.hostAction({ op: 'ask', question: 'Frage?' }).ok);
-  assert.ok(g.playerAction(v.turnPlayer, { op: 'answer', text }).ok);
   assert.ok(g.hostAction({ op: 'judge', ok }).ok);
   assert.ok(g.hostAction({ op: 'next' }).ok);
   return v.turnPlayer;
@@ -42,39 +41,26 @@ test('Standard: 3 Leben, 20 Sekunden', () => {
   assert.equal(view(g).settings.answerSec, 20);
 });
 
-test('nur wer dran ist, darf antworten; Zeit abgelaufen = keine Antwort', () => {
+test('Antworten sind mündlich: Spieler können nichts eintippen, Host bewertet sofort oder nach Ablauf', () => {
   const { g, clock } = setup();
   g.hostAction({ op: 'start' });
   g.hostAction({ op: 'ask', question: 'Wie heißt du?' });
-  assert.ok(g.playerAction('B', { op: 'answer', text: 'B' }).error);
+  assert.ok(g.playerAction('A', { op: 'answer', text: 'A' }).error);
+  // Host darf schon während der Zeit bewerten
+  assert.ok(g.hostAction({ op: 'judge', ok: false }).ok);
+  assert.equal(view(g, 'B').phase, 'reveal');
+  assert.equal(view(g, 'B').current.verdict, 'wrong');
+  assert.equal(view(g, 'B').event.kind, 'wrong');
+  assert.equal(view(g).current.answer, undefined);
+  g.hostAction({ op: 'next' });
+  g.hostAction({ op: 'ask', question: 'Und du?' });
   clock.advance(20_001);
   assert.ok(g.tick());
   const v = view(g);
   assert.equal(v.phase, 'judge');
-  assert.equal(v.current.answer, null);
-  assert.ok(g.playerAction('A', { op: 'answer', text: 'zu spät' }).error);
-});
-
-test('Antworten sieht zuerst nur der Host (und der Spieler selbst)', () => {
-  const { g } = setup();
-  g.hostAction({ op: 'start' });
-  g.hostAction({ op: 'ask', question: 'Q' });
-  g.playerAction('A', { op: 'answer', text: 'geheim' });
-  assert.equal(view(g).current.answer, 'geheim');
-  assert.equal(view(g, 'A').current.answer, 'geheim');
-  assert.equal(view(g, 'B').current.answer, undefined);
-  assert.ok(!JSON.stringify(view(g, 'B')).includes('geheim'));
-  g.hostAction({ op: 'judge', ok: false });
-  assert.equal(view(g, 'B').current.answer, 'geheim'); // nach der Bewertung für alle (Einstellung reveal)
-  assert.equal(view(g, 'B').event.kind, 'wrong');
-});
-
-test('mit reveal = false sehen andere Spieler Antworten nie', () => {
-  const { g } = setup(['A', 'B', 'C'], { reveal: false });
-  g.hostAction({ op: 'start' });
-  play(g, true, 'xyzgeheim');
-  assert.ok(!JSON.stringify(view(g, 'B')).includes('xyzgeheim'));
-  assert.ok(JSON.stringify(view(g)).includes('xyzgeheim'));
+  assert.equal(v.current.timeUp, true);
+  assert.ok(g.hostAction({ op: 'judge', ok: true }).ok);
+  assert.equal(view(g).phase, 'reveal');
 });
 
 test('Abstimmung: nicht für sich selbst, meiste Stimmen = ein Leben weg', () => {
