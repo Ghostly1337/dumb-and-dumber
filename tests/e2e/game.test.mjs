@@ -1,0 +1,176 @@
+// Browser-Test: Host und drei Spieler in echtem Chromium, über denselben Server wie live.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startServer } from '../../server.mjs';
+
+const PW = 'e2e-passwort-123';
+let srv, browser, base;
+const problems = [];
+
+test.before(async () => {
+  srv = await startServer({ port: 0, host: '127.0.0.1', env: { SITE_PASSWORD: PW } });
+  base = `http://127.0.0.1:${srv.port}`;
+  browser = await chromium.launch();
+});
+test.after(async () => { await browser?.close(); await srv?.close(); });
+
+async function newPage(viewport = { width: 1280, height: 800 }) {
+  const ctx = await browser.newContext({ viewport });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
+  await page.goto(base + '/__login');
+  await page.fill('input[name=password]', PW);
+  await Promise.all([page.waitForURL(base + '/'), page.click('button[type=submit]')]);
+  return page;
+}
+
+test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  await host.locator('.qr svg').waitFor();
+
+  // Fragenpool laden (wie eine JSON-Datei)
+  await host.fill('#qtext', JSON.stringify({ title: 'Test', questions: [{ q: 'Wie viele Beine hat eine Spinne?', a: '8' }, { q: 'Hauptstadt von Kanada?', a: 'Ottawa' }, { q: 'Wie viele Kontinente gibt es?', a: '7', note: 'je nach Zählung 5–7' }] }));
+  await host.click('#qsave');
+  await host.locator('#qinfo').filter({ hasText: '3 Fragen' }).waitFor();
+
+  // Einstellungen: 1 Frage pro Spieler
+  await host.fill('input[data-key=perPlayer]', '1');
+  await host.locator('input[data-key=perPlayer]').dispatchEvent('change');
+  await host.locator('body').click({ position: { x: 5, y: 300 } });
+
+  const names = ['Anna', 'Ben', 'Cem'];
+  const players = {};
+  for (const n of names) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    players[n] = p;
+  }
+  await host.locator('button', { hasText: 'Spiel starten (3 Spieler)' }).click();
+
+  // Reihum: Anna, Ben, Cem
+  for (const n of names) {
+    await host.locator('.stage h1', { hasText: `${n} ist dran` }).waitFor();
+    const q = await host.inputValue('.qinput');
+    assert.ok(q.length > 0, 'Frage aus dem Pool vorausgefüllt');
+    await host.locator('.solution').waitFor(); // Lösung nur beim Host
+    await host.click('text=Frage stellen');
+    const p = players[n];
+    await p.locator('.question', { hasText: q }).waitFor();
+    // Mitspieler sehen die Frage auch
+    const other = players[names.find((x) => x !== n)];
+    await other.locator('.question', { hasText: q }).waitFor();
+    await p.fill('.answer-input', n === 'Ben' ? 'Ein Pinguin' : '8');
+    await p.click('text=Antwort senden');
+    await host.locator('.answer', { hasText: n === 'Ben' ? 'Ein Pinguin' : '8' }).waitFor();
+    // Mitspieler sehen die Antwort vor der Bewertung nicht
+    assert.equal(await other.locator('.answer').count(), 0);
+    await host.click(n === 'Ben' ? 'text=Falsch (F)' : 'text=Richtig (R)');
+    await other.locator('.reveal h1', { hasText: n === 'Ben' ? 'Falsch' : 'Richtig' }).waitFor();
+    await host.locator('.reveal').waitFor();
+    await host.keyboard.press(' ');
+  }
+  const sounds = await players.Anna.evaluate(() => E.sound.log.slice());
+  assert.deepEqual(sounds.filter((x) => x === 'right' || x === 'wrong'), ['right', 'wrong', 'right']);
+
+  // Abstimmung: nicht für sich selbst
+  for (const n of names) {
+    const p = players[n];
+    await p.locator('.vote-list').waitFor();
+    const buttons = await p.locator('button.vote .who').allTextContents();
+    assert.ok(!buttons.includes(n), `${n} kann nicht für sich stimmen`);
+  }
+  await players.Anna.click('button.vote:has-text("Ben")');
+  await players.Cem.click('button.vote:has-text("Ben")');
+  await players.Ben.click('button.vote:has-text("Anna")');
+  await host.locator('.result h1', { hasText: 'Ben verliert ein Leben' }).waitFor();
+  await players.Ben.locator('.result h1', { hasText: 'Du verlierst ein Leben' }).waitFor();
+  assert.equal(await players.Ben.locator('#me .life.broken').count(), 1);
+  assert.ok((await host.evaluate(() => E.sound.log)).includes('life'));
+
+  // Nächste Runde beginnt wieder bei Anna
+  await host.locator('.result').waitFor();
+  await host.keyboard.press(' ');
+  await host.locator('.stage h1', { hasText: 'Anna ist dran' }).waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test('Gleichstand führt zur Stichwahl', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  // neuer Kontext = neuer Host-Schlüssel = neuer Raum
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  await host.fill('input[data-key=perPlayer]', '1');
+  await host.locator('input[data-key=perPlayer]').dispatchEvent('change');
+  await host.locator('body').click({ position: { x: 5, y: 300 } });
+  const names = ['Dora', 'Emil', 'Finn', 'Gina'];
+  const players = {};
+  for (const n of names) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    players[n] = p;
+  }
+  await host.locator('button', { hasText: 'Spiel starten (4 Spieler)' }).click();
+  for (const n of names) {
+    await host.locator('.stage h1', { hasText: `${n} ist dran` }).waitFor();
+    await host.fill('.qinput', 'Frage für ' + n);
+    await host.click('text=Frage stellen');
+    await players[n].fill('.answer-input', 'Antwort ' + n);
+    await players[n].click('text=Antwort senden');
+    await host.click('text=Richtig (R)');
+    await host.locator('.reveal').waitFor();
+    await host.keyboard.press(' ');
+  }
+  await players.Dora.click('button.vote:has-text("Emil")');
+  await players.Emil.click('button.vote:has-text("Dora")');
+  await players.Finn.click('button.vote:has-text("Dora")');
+  await players.Gina.click('button.vote:has-text("Emil")');
+  await players.Finn.locator('h1', { hasText: 'Stichwahl' }).waitFor();
+  assert.deepEqual((await players.Finn.locator('button.vote .who').allTextContents()).sort(), ['Dora', 'Emil']);
+  await host.locator('h1', { hasText: 'Stichwahl' }).waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test('XSS: Namen, Fragen und Antworten erscheinen als Text, nichts wird ausgeführt', async () => {
+  const evil = '<img src=x onerror="window.__pwned=1">';
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  const ps = [];
+  for (const n of [evil.slice(0, 20), 'Normal']) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').waitFor();
+    ps.push(p);
+  }
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+  await host.locator('.qinput').waitFor();
+  await host.fill('.qinput', evil);
+  await host.click('text=Frage stellen');
+  await ps[0].fill('.answer-input', evil);
+  await ps[0].click('text=Antwort senden');
+  await host.locator('.answer').waitFor();
+  assert.equal(await host.textContent('.answer'), evil);
+  await host.click('text=Falsch (F)');
+  await ps[1].locator('.reveal .answer').waitFor();
+  assert.equal(await ps[1].textContent('.reveal .answer'), evil);
+  for (const p of [host, ...ps]) {
+    assert.equal(await p.evaluate(() => window.__pwned), undefined);
+    assert.equal(await p.locator('img').count(), 0);
+  }
+  assert.deepEqual(problems, []);
+});

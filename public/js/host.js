@@ -1,0 +1,346 @@
+// Host-Pult: Raum öffnen, Fragen stellen, Antworten bewerten, Abstimmung steuern.
+// Der Server führt das Spiel; diese Seite zeigt nur die Host-Sicht und schickt Aktionen.
+(function () {
+  const { el, $ } = E;
+  const stage = $('#stage');
+  const plist = $('#players');
+  let s = null;          // letzter Zustand vom Server
+  let room = E.store.get('hostRoom');
+  let token = E.store.get('hostToken');
+  if (!token) { token = E.randomKey(32); E.store.set('hostToken', token); }
+  let stopTimer = null;
+  let pool = E.questions.load();
+  let pick = -1;         // Index der angezeigten Pool-Frage
+  let draft = null;      // Text im Fragenfeld (bleibt beim Neuzeichnen erhalten)
+  let lastTurnKey = '';
+
+  $('#tools').append(E.muteButton());
+
+  const conn = E.connect({
+    hello: () => ({ op: 'host', room, token }),
+    onStatus: (st) => { $('#conn').textContent = st === 'online' ? '' : 'Verbindung weg, verbinde neu …'; },
+    onMessage(m) {
+      if (m.t === 'hello') {
+        room = m.room;
+        E.store.set('hostRoom', room);
+        $('#room').textContent = 'Raum ' + room;
+      } else if (m.t === 'state') {
+        s = m.s;
+        E.soundFor(s);
+        render();
+      } else if (m.t === 'error') {
+        toast(m.error);
+      }
+    },
+  });
+  const act = (op, extra = {}) => conn.send({ op, ...extra });
+
+  let toastTimer = null;
+  function toast(text) {
+    let t = $('#toast');
+    if (!t) { t = el('div.toast', { id: 'toast', role: 'status' }); document.body.append(t); }
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+
+  // ---------- Fragenpool ----------
+  const qtext = $('#qtext');
+  function poolInfo() {
+    const open = pool.filter((x) => !x.used).length;
+    $('#qinfo').textContent = pool.length ? `${pool.length} Fragen, davon ${open} noch offen.` : 'Noch keine Fragen. Du kannst sie auch spontan eintippen.';
+  }
+  function setPool(list) {
+    // Notizen und „gestellt“-Markierung bleiben erhalten, wenn dieselbe Frage wieder auftaucht
+    const old = new Map(pool.map((x) => [x.q, x]));
+    pool = list.map((x) => ({ ...x, note: x.note || (old.get(x.q) || {}).note || '', used: x.used || !!(old.get(x.q) || {}).used }));
+    E.questions.save(pool);
+    qtext.value = E.questions.toText(pool);
+    pick = -1;
+    draft = null;
+    poolInfo();
+    render();
+  }
+  qtext.value = E.questions.toText(pool);
+  poolInfo();
+  $('#qsave').addEventListener('click', () => { setPool(E.questions.parse(qtext.value)); toast(`${pool.length} Fragen übernommen.`); });
+  $('#qfile').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    if (f.size > 2_000_000) return toast('Die Datei ist zu groß (max. 2 MB).');
+    const list = E.questions.parse(await f.text());
+    if (!list.length) return toast('In der Datei wurden keine Fragen gefunden.');
+    setPool(list);
+    toast(`${list.length} Fragen geladen.`);
+  });
+  $('#qreset').addEventListener('click', () => { pool.forEach((x) => { x.used = false; }); E.questions.save(pool); poolInfo(); });
+
+  function nextPick() {
+    pick = E.questions.pickRandom(pool, pick);
+    draft = pick >= 0 ? pool[pick].q : '';
+  }
+
+  // ---------- Zeichnen ----------
+  const name = (id) => E.nameOf(s, id);
+  const btn = (text, onclick, cls = '', extra = {}) => el('button' + (cls ? '.' + cls : ''), { type: 'button', onclick, ...extra }, text);
+
+  function renderPlayers() {
+    plist.replaceChildren();
+    if (!s.players.length) plist.append(el('li.hint', 'Noch niemand da.'));
+    s.players.forEach((p) => {
+      const li = el('li.pl' + (p.out ? '.out' : '') + (p.online ? '' : '.offline') + (p.id === s.turnPlayer ? '.active' : ''),
+        el('span.dot', { title: p.online ? 'verbunden' : 'getrennt' }),
+        el('span.pname', p.name),
+        p.spectator ? el('span.tag', 'schaut zu') : E.lives(p, s.settings.lives),
+        s.phase !== 'lobby' && !p.spectator ? el('span.stat', `${p.right}✓ ${p.wrong}✗`) : null,
+        el('span.pact',
+          s.phase !== 'lobby' && !p.spectator ? btn('−', () => act('lives', { id: p.id, delta: -1 }), 'mini', { 'aria-label': `${p.name}: Leben abziehen` }) : null,
+          s.phase !== 'lobby' && !p.spectator ? btn('+', () => act('lives', { id: p.id, delta: 1 }), 'mini', { 'aria-label': `${p.name}: Leben dazu` }) : null,
+          !p.out ? btn('×', () => { if (confirmKick(p)) act('kick', { id: p.id }); }, 'mini.danger', { 'aria-label': `${p.name} entfernen` }) : null));
+      plist.append(li);
+    });
+  }
+  // Zweimal klicken statt Dialog (Browser-Dialoge blockieren die Seite)
+  let kickArmed = null;
+  function confirmKick(p) {
+    if (kickArmed === p.id) { kickArmed = null; return true; }
+    kickArmed = p.id;
+    toast(`Nochmal × klicken, um ${p.name} zu entfernen.`);
+    setTimeout(() => { if (kickArmed === p.id) kickArmed = null; }, 4000);
+    return false;
+  }
+
+  function header(text, sub) {
+    return el('div.stage-head', el('span.kicker', sub || ''), el('h1', text));
+  }
+
+  function timerNode() {
+    const n = el('div.timer', { 'aria-label': 'Restzeit in Sekunden' });
+    stopTimer = E.countdown(n, s.deadline, conn);
+    return n;
+  }
+
+  function solution() {
+    if (pick < 0 || !pool[pick] || draft !== pool[pick].q) return null;
+    const x = pool[pick];
+    if (!x.a && !x.note) return null;
+    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, x.note ? el('span', ' · ' + x.note) : null);
+  }
+  // Lösung zur gestellten Frage (für die Bewertung)
+  function solutionFor(question) {
+    const x = pool.find((q) => q.q === question);
+    if (!x || (!x.a && !x.note)) return null;
+    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, x.note ? el('span', ' · ' + x.note) : null);
+  }
+
+  function lobby() {
+    const link = location.origin + '/play.html?r=' + room;
+    const qr = el('div.qr');
+    try { qr.append(qrNode(link)); } catch (e) { /* ohne QR geht es auch */ }
+    const st = s.settings;
+    const num = (key, label, [lo, hi]) => el('label', label,
+      el('input', { type: 'number', min: lo, max: hi, value: st[key], 'data-key': key, inputmode: 'numeric' }));
+    const form = el('form.settings', { onchange: saveSettings, onsubmit: (e) => e.preventDefault() },
+      num('lives', 'Leben', [1, 9]),
+      num('perPlayer', 'Fragen pro Spieler und Runde', [1, 5]),
+      num('answerSec', 'Zeit zum Antworten (Sek.)', [5, 120]),
+      num('voteSec', 'Zeit zum Abstimmen (Sek.)', [10, 180]),
+      el('label.check', el('input', { type: 'checkbox', 'data-key': 'reveal', checked: st.reveal }), 'Antworten nach der Bewertung allen zeigen'));
+    const n = s.players.filter((p) => !p.spectator).length;
+    return el('div.lobby',
+      header('Raum ' + room, 'Beitreten'),
+      el('div.join-box', qr, el('div',
+        el('p', 'Handy-Kamera auf den Code oder öffnen:'),
+        el('p.big-link', location.host + '/play.html?r=' + room),
+        el('p.hint', 'Raumcode ', el('strong.code', room)))),
+      form,
+      el('div.actions', btn(n < 2 ? 'Warte auf Spieler …' : `Spiel starten (${n} Spieler)`, () => act('start'), 'primary.big', { disabled: n < 2 })));
+  }
+
+  function saveSettings(ev) {
+    const f = ev.currentTarget;
+    const settings = {};
+    f.querySelectorAll('input').forEach((i) => { settings[i.dataset.key] = i.type === 'checkbox' ? i.checked : Number(i.value); });
+    act('settings', { settings });
+  }
+
+  function qrNode(text) {
+    const m = JQR.matrix(text);
+    const size = m.length + JQR.QUIET * 2;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'QR-Code zum Beitreten');
+    const bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('width', size); bg.setAttribute('height', size); bg.setAttribute('fill', '#fff');
+    let d = '';
+    m.forEach((row, r) => row.forEach((dark, c) => { if (dark) d += `M${c + JQR.QUIET} ${r + JQR.QUIET}h1v1h-1z`; }));
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d); path.setAttribute('fill', '#000');
+    svg.append(bg, path);
+    return svg;
+  }
+
+  function roundInfo() { return `Runde ${s.round} · Frage ${s.turnNo} von ${s.turnCount}`; }
+
+  function turn() {
+    const key = `${s.round}:${s.turnNo}`;
+    if (key !== lastTurnKey) { lastTurnKey = key; nextPick(); }
+    const ta = el('textarea.qinput', { rows: 3, maxlength: 300, placeholder: 'Frage eintippen oder aus dem Pool nehmen', 'aria-label': 'Frage' });
+    ta.value = draft || '';
+    ta.addEventListener('input', () => { draft = ta.value; });
+    const ask = () => {
+      const q = ta.value.trim();
+      if (!q) { toast('Bitte erst eine Frage eintragen.'); ta.focus(); return; }
+      if (pick >= 0 && pool[pick] && pool[pick].q === q) { pool[pick].used = true; E.questions.save(pool); poolInfo(); }
+      act('ask', { question: q });
+    };
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
+    setTimeout(() => ta.focus(), 0);
+    return el('div',
+      header(name(s.turnPlayer) + ' ist dran', roundInfo()),
+      upcoming(),
+      ta, solution(),
+      pool.length && pick < 0 ? el('p.hint', 'Alle Fragen aus dem Pool sind schon gestellt. Tipp eine ein oder setz sie unter Fragenliste wieder auf offen.') : null,
+      el('div.actions',
+        btn('Frage stellen', ask, 'primary.big'),
+        pool.length ? btn('Andere Frage', () => { nextPick(); render(); }) : null,
+        btn('Spieler überspringen', () => act('next'), 'ghost')));
+  }
+
+  function upcoming() {
+    if (!s.upcoming.length) return null;
+    return el('p.hint', 'Danach: ', s.upcoming.map(name).join(', '));
+  }
+
+  function answer() {
+    return el('div',
+      header(name(s.current.playerId) + ' antwortet …', roundInfo()),
+      el('p.question', s.current.question),
+      timerNode(),
+      el('div.actions', btn('Überspringen', () => act('next'), 'ghost')));
+  }
+
+  function judge() {
+    const a = s.current.answer;
+    return el('div',
+      header('Antwort von ' + name(s.current.playerId), roundInfo()),
+      el('p.question.small', s.current.question),
+      el('p.answer' + (a ? '' : '.empty'), a || 'Keine Antwort (Zeit abgelaufen)'),
+      solutionFor(s.current.question),
+      el('div.actions.judge',
+        btn('Richtig (R)', () => act('judge', { ok: true }), 'right.big'),
+        btn('Falsch (F)', () => act('judge', { ok: false }), 'wrong.big')));
+  }
+
+  function reveal() {
+    const c = s.current;
+    return el('div.reveal.' + (c.verdict || 'skip'),
+      header(E.verdictText(c.verdict), roundInfo()),
+      el('p.question.small', c.question),
+      c.answer !== undefined ? el('p.answer' + (c.answer ? '' : '.empty'), c.answer || 'Keine Antwort') : null,
+      el('div.actions', btn(s.turnNo >= s.turnCount ? 'Zur Abstimmung (Leertaste)' : 'Nächste Frage (Leertaste)', () => act('next'), 'primary.big')));
+  }
+
+  function historyList() {
+    return el('ol.history', s.history.map((h) => el('li.' + (h.verdict || 'skip'),
+      el('span.who', name(h.playerId)),
+      el('span.q', h.question),
+      el('span.a', h.answer || '–'),
+      el('span.v', E.verdictText(h.verdict)))));
+  }
+
+  function vote() {
+    const title = s.runoff ? 'Stichwahl: ' + s.runoff.map(name).join(' oder ') : 'Wer hatte die dümmste Antwort?';
+    return el('div',
+      header(title, `Runde ${s.round} · Abstimmung`),
+      el('div.vote-progress', el('strong', `${s.voters} von ${s.voterCount}`), ' haben abgestimmt'),
+      timerNode(),
+      s.firstTally ? el('p.hint', 'Gleichstand: ', tallyText(s.firstTally)) : null,
+      historyList(),
+      el('div.actions', btn('Abstimmung beenden', () => act('closeVote'), 'primary')));
+  }
+
+  const tallyText = (t) => t.map(([id, n]) => `${name(id)} ${n}`).join(', ');
+
+  function tallyBars(tally) {
+    const max = Math.max(1, ...tally.map(([, n]) => n));
+    return el('ul.tally', tally.map(([id, n]) => {
+      const bar = el('span.bar');
+      bar.style.width = (n / max) * 100 + '%';
+      return el('li' + (s.result.losers.includes(id) ? '.loser' : ''), el('span.who', name(id)), el('span.track', bar), el('span.n', String(n)));
+    }));
+  }
+
+  function resultText(r) {
+    if (!r.losers.length) return 'Niemand hat abgestimmt. Alle behalten ihre Leben.';
+    const lost = r.losers.filter((id) => !r.eliminated.includes(id)).map(name);
+    const parts = [];
+    if (lost.length) parts.push(`${lost.join(' und ')} ${lost.length > 1 ? 'verlieren' : 'verliert'} ein Leben.`);
+    if (r.eliminated.length) parts.push(`${r.eliminated.map(name).join(' und ')} ${r.eliminated.length > 1 ? 'fliegen' : 'fliegt'} raus!`);
+    return parts.join(' ');
+  }
+
+  function result() {
+    const r = s.result;
+    return el('div.result',
+      header(resultText(r), `Runde ${s.round} · Ergebnis${r.runoff ? ' nach Stichwahl' : ''}`),
+      tallyBars(r.tally),
+      el('div.actions', btn('Nächste Runde (Leertaste)', () => act('nextRound'), 'primary.big')));
+  }
+
+  function over() {
+    const r = s.result;
+    return el('div.over',
+      header(s.winner ? name(s.winner) + ' gewinnt!' : 'Keiner bleibt übrig', 'Spielende'),
+      r ? el('p.hint', resultText(r)) : null,
+      r && r.tally.length ? tallyBars(r.tally) : null,
+      el('div.actions', btn('Neues Spiel mit denselben Leuten', () => act('reset'), 'primary.big')));
+  }
+
+  const VIEWS = { lobby, turn, answer, judge, reveal, vote, result, over };
+
+  function render() {
+    if (!s) return;
+    if (stopTimer) { stopTimer(); stopTimer = null; }
+    const focusedQ = document.activeElement && document.activeElement.classList.contains('qinput');
+    if (s.phase === 'lobby' && document.activeElement && document.activeElement.closest && document.activeElement.closest('.settings')) {
+      renderPlayers(); // Eingabe in den Einstellungen nicht unterbrechen
+      return;
+    }
+    if (s.phase === 'turn' && focusedQ && stage.dataset.phase === 'turn' && stage.dataset.turn === `${s.round}:${s.turnNo}`) {
+      renderPlayers();
+      return;
+    }
+    stage.dataset.phase = s.phase;
+    stage.dataset.turn = `${s.round}:${s.turnNo}`;
+    stage.replaceChildren(VIEWS[s.phase]());
+    renderPlayers();
+    const tools = $('#tools');
+    if (s.phase !== 'lobby' && !$('#resetBtn')) {
+      tools.prepend(btn('Spiel beenden', () => { if (confirmReset()) act('reset'); }, 'ghost', { id: 'resetBtn' }));
+    } else if (s.phase === 'lobby' && $('#resetBtn')) $('#resetBtn').remove();
+  }
+  let resetArmed = false;
+  function confirmReset() {
+    if (resetArmed) { resetArmed = false; return true; }
+    resetArmed = true;
+    toast('Nochmal klicken, um das Spiel zu beenden (alle zurück in die Lobby).');
+    setTimeout(() => { resetArmed = false; }, 4000);
+    return false;
+  }
+
+  // Tastatur: R/F bewerten, Leertaste weiter
+  document.addEventListener('keydown', (e) => {
+    if (!s || e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (s.phase === 'judge' && k === 'r') act('judge', { ok: true });
+    else if (s.phase === 'judge' && k === 'f') act('judge', { ok: false });
+    else if (k === ' ' && s.phase === 'reveal') { e.preventDefault(); act('next'); }
+    else if (k === ' ' && s.phase === 'result') { e.preventDefault(); act('nextRound'); }
+  });
+})();

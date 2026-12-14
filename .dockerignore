@@ -1,0 +1,10 @@
+# Nichts Geheimes und nichts Unnötiges ins Image
+.env*
+.git
+.github
+node_modules
+tests
+test-results
+*.md
+Dockerfile
+.dockerignore
