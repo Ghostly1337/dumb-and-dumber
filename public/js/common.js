@@ -177,6 +177,47 @@
     return box;
   };
 
+  // Antwortzettel (Karopapier). verdict: 'right' | 'wrong' | undefined; mark: Rotstift-Marke zeichnen
+  E.slip = function (answer, { verdict, mark = false, emptyText = 'Keine Antwort' } = {}) {
+    const has = !!answer;
+    const p = E.el('p.answer.slip' + (has ? '' : '.empty') + (verdict ? '.' + verdict : ''), E.el('span.txt', has ? answer : emptyText));
+    if (mark && (verdict === 'right' || verdict === 'wrong')) p.append(E.mark(verdict));
+    return p;
+  };
+
+  // Haken (richtig) oder Durchstreichen (falsch) als SVG, wie mit dem Stift gezogen
+  E.mark = function (kind) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'mark ' + kind);
+    svg.setAttribute('aria-hidden', 'true');
+    const lines = kind === 'right'
+      ? { box: '0 0 40 40', d: ['M5 22 L15 33 L36 5'] }
+      : { box: '0 0 100 40', d: ['M2 26 C 20 14, 34 30, 52 18 S 82 10, 98 20', 'M4 14 C 30 24, 60 8, 96 30'] };
+    svg.setAttribute('viewBox', lines.box);
+    svg.setAttribute('preserveAspectRatio', kind === 'right' ? 'xMidYMid meet' : 'none');
+    lines.d.forEach((d) => {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.append(path);
+    });
+    return svg;
+  };
+
+  // Strichliste: je fünf Stimmen ein Bündel (vier Striche, einer quer)
+  E.tally = function (n) {
+    const box = E.el('span.strokes', { 'aria-label': `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`, role: 'img' });
+    if (!n) box.append(E.el('span.none', 'keine Stimme'));
+    for (let left = n; left > 0; left -= 5) {
+      const k = Math.min(5, left);
+      const g = E.el('span.five' + (k === 5 ? '.full' : ''));
+      for (let i = 0; i < Math.min(k, 4); i++) g.append(E.el('span.stroke'));
+      box.append(g);
+    }
+    return box;
+  };
+
   E.nameOf = (s, id) => { const p = s.players.find((x) => x.id === id); return p ? p.name : '?'; };
   E.verdictText = (v) => (v === 'right' ? 'Richtig' : v === 'wrong' ? 'Falsch' : 'Übersprungen');
 

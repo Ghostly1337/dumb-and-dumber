@@ -72,7 +72,7 @@ test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', a
     await host.locator('.answer', { hasText: n === 'Ben' ? 'Ein Pinguin' : '8' }).waitFor();
     // Mitspieler sehen die Antwort vor der Bewertung nicht
     assert.equal(await other.locator('.answer').count(), 0);
-    await host.click(n === 'Ben' ? 'text=Falsch (F)' : 'text=Richtig (R)');
+    await host.click(n === 'Ben' ? 'button:has-text("Falsch")' : 'button:has-text("Richtig")');
     await other.locator('.reveal h1', { hasText: n === 'Ben' ? 'Falsch' : 'Richtig' }).waitFor();
     await host.locator('.reveal').waitFor();
     await host.keyboard.press(' ');
@@ -128,7 +128,7 @@ test('Gleichstand führt zur Stichwahl', async () => {
     await host.click('text=Frage stellen');
     await players[n].fill('.answer-input', 'Antwort ' + n);
     await players[n].click('text=Antwort senden');
-    await host.click('text=Richtig (R)');
+    await host.click('button:has-text("Richtig")');
     await host.locator('.reveal').waitFor();
     await host.keyboard.press(' ');
   }
@@ -165,7 +165,7 @@ test('XSS: Namen, Fragen und Antworten erscheinen als Text, nichts wird ausgefü
   await ps[0].click('text=Antwort senden');
   await host.locator('.answer').waitFor();
   assert.equal(await host.textContent('.answer'), evil);
-  await host.click('text=Falsch (F)');
+  await host.click('button:has-text("Falsch")');
   await ps[1].locator('.reveal .answer').waitFor();
   assert.equal(await ps[1].textContent('.reveal .answer'), evil);
   for (const p of [host, ...ps]) {
