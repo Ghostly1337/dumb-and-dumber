@@ -52,6 +52,10 @@ h2 { font-size: 1rem; font-weight: 700; }
 p { margin: 0; }
 code { font-size: .9em; background: var(--tafel-2); padding: 0 .3em; border-radius: 4px; }
 ::selection { background: var(--gelb); color: var(--gelb-ink); }
+/* Spiel-Oberfläche: Klicken und Doppeltippen markiert keinen Text (Klapp-Köpfe, Knöpfe,
+   Namen, Raumcode). Auswählbar bleibt nur, was man wirklich kopieren will. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, code, .question, .solution, .big-link { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 
 /* ---------- Schriftzug ---------- */
 .logo {
