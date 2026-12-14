@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Bekannte Sicherheitslücken in Laufzeit-Abhängigkeiten lassen die CI scheitern
+      - name: Sicherheits-Audit (Laufzeit-Abhängigkeiten)
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Chromium für Playwright installieren
+        run: npx playwright install --with-deps chromium
+      - name: Unit-Tests
+        run: npm run test:unit
+      # Host und drei Spieler in echten Browsern, über denselben Server wie live
+      - name: Browser-Tests
+        run: npm run test:e2e
+      - name: Docker-Image bauen
+        run: docker build -t dumb-and-dumber .

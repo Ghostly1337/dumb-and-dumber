@@ -1,0 +1,229 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, cleanText } from '../../lib/game.mjs';
+
+function setup(names = ['A', 'B', 'C'], settings = {}) {
+  let t = 1_000_000;
+  const clock = { now: () => t, advance: (ms) => { t += ms; } };
+  const g = createGame({ now: clock.now });
+  names.forEach((n) => assert.ok(g.join(n, n).ok));
+  if (Object.keys(settings).length) assert.ok(g.hostAction({ op: 'settings', settings }).ok);
+  return { g, clock };
+}
+const view = (g, id) => g.viewFor(id ? 'player' : 'host', id);
+// Eine Frage komplett durchspielen
+function play(g, ok = true, text = 'Antwort') {
+  const v = view(g);
+  assert.equal(v.phase, 'turn');
+  assert.ok(g.hostAction({ op: 'ask', question: 'Frage?' }).ok);
+  assert.ok(g.playerAction(v.turnPlayer, { op: 'answer', text }).ok);
+  assert.ok(g.hostAction({ op: 'judge', ok }).ok);
+  assert.ok(g.hostAction({ op: 'next' }).ok);
+  return v.turnPlayer;
+}
+
+test('Reihenfolge ist A B C A B C, nicht A A B B C C', () => {
+  const { g } = setup(['A', 'B', 'C'], { perPlayer: 2 });
+  assert.ok(g.hostAction({ op: 'start' }).ok);
+  const order = [];
+  for (let i = 0; i < 6; i++) order.push(play(g));
+  assert.deepEqual(order, ['A', 'B', 'C', 'A', 'B', 'C']);
+  assert.equal(view(g).phase, 'vote');
+});
+
+test('Start braucht mindestens zwei Spieler', () => {
+  const { g } = setup(['A']);
+  assert.ok(g.hostAction({ op: 'start' }).error);
+});
+
+test('Standard: 3 Leben, 20 Sekunden', () => {
+  const { g } = setup();
+  assert.equal(view(g).settings.lives, 3);
+  assert.equal(view(g).settings.answerSec, 20);
+});
+
+test('nur wer dran ist, darf antworten; Zeit abgelaufen = keine Antwort', () => {
+  const { g, clock } = setup();
+  g.hostAction({ op: 'start' });
+  g.hostAction({ op: 'ask', question: 'Wie heißt du?' });
+  assert.ok(g.playerAction('B', { op: 'answer', text: 'B' }).error);
+  clock.advance(20_001);
+  assert.ok(g.tick());
+  const v = view(g);
+  assert.equal(v.phase, 'judge');
+  assert.equal(v.current.answer, null);
+  assert.ok(g.playerAction('A', { op: 'answer', text: 'zu spät' }).error);
+});
+
+test('Antworten sieht zuerst nur der Host (und der Spieler selbst)', () => {
+  const { g } = setup();
+  g.hostAction({ op: 'start' });
+  g.hostAction({ op: 'ask', question: 'Q' });
+  g.playerAction('A', { op: 'answer', text: 'geheim' });
+  assert.equal(view(g).current.answer, 'geheim');
+  assert.equal(view(g, 'A').current.answer, 'geheim');
+  assert.equal(view(g, 'B').current.answer, undefined);
+  assert.ok(!JSON.stringify(view(g, 'B')).includes('geheim'));
+  g.hostAction({ op: 'judge', ok: false });
+  assert.equal(view(g, 'B').current.answer, 'geheim'); // nach der Bewertung für alle (Einstellung reveal)
+  assert.equal(view(g, 'B').event.kind, 'wrong');
+});
+
+test('mit reveal = false sehen andere Spieler Antworten nie', () => {
+  const { g } = setup(['A', 'B', 'C'], { reveal: false });
+  g.hostAction({ op: 'start' });
+  play(g, true, 'xyzgeheim');
+  assert.ok(!JSON.stringify(view(g, 'B')).includes('xyzgeheim'));
+  assert.ok(JSON.stringify(view(g)).includes('xyzgeheim'));
+});
+
+test('Abstimmung: nicht für sich selbst, meiste Stimmen = ein Leben weg', () => {
+  const { g } = setup(['A', 'B', 'C'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 3; i++) play(g);
+  assert.ok(g.playerAction('A', { op: 'vote', target: 'A' }).error);
+  assert.ok(g.playerAction('A', { op: 'vote', target: 'C' }).ok);
+  assert.ok(g.playerAction('B', { op: 'vote', target: 'C' }).ok);
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).ok); // alle haben gestimmt → Ende
+  const v = view(g);
+  assert.equal(v.phase, 'result');
+  assert.deepEqual(v.result.losers, ['C']);
+  assert.equal(v.players.find((p) => p.id === 'C').lives, 2);
+  assert.equal(v.event.kind, 'life');
+});
+
+test('Stimmen sind geheim: Spieler sehen nur die eigene', () => {
+  const { g } = setup(['A', 'B', 'C'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 3; i++) play(g);
+  g.playerAction('A', { op: 'vote', target: 'C' });
+  assert.equal(view(g, 'A').myVote, 'C');
+  assert.equal(view(g, 'B').myVote, null);
+  assert.ok(!JSON.stringify(view(g, 'B')).includes('"C"]')); // keine Zuordnung Wähler → Ziel
+  assert.equal(view(g, 'B').voters, 1);
+});
+
+test('Gleichstand → Stichwahl zwischen den Gleichplatzierten', () => {
+  const { g } = setup(['A', 'B', 'C', 'D'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 4; i++) play(g);
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  g.playerAction('C', { op: 'vote', target: 'A' });
+  g.playerAction('D', { op: 'vote', target: 'B' });
+  let v = view(g);
+  assert.equal(v.phase, 'vote');
+  assert.deepEqual([...v.runoff].sort(), ['A', 'B']);
+  assert.equal(v.event.kind, 'tie');
+  assert.equal(v.voters, 0);
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'D' }).error); // D steht nicht zur Wahl
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  g.playerAction('C', { op: 'vote', target: 'B' });
+  g.playerAction('D', { op: 'vote', target: 'B' });
+  v = view(g);
+  assert.equal(v.phase, 'result');
+  assert.deepEqual(v.result.losers, ['B']);
+  assert.equal(v.result.runoff, true);
+});
+
+test('erneuter Gleichstand in der Stichwahl: alle Gleichplatzierten verlieren ein Leben', () => {
+  const { g } = setup(['A', 'B', 'C', 'D'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 4; i++) play(g);
+  for (const [a, b] of [['A', 'B'], ['B', 'A'], ['C', 'A'], ['D', 'B']]) g.playerAction(a, { op: 'vote', target: b });
+  for (const [a, b] of [['A', 'B'], ['B', 'A'], ['C', 'A'], ['D', 'B']]) g.playerAction(a, { op: 'vote', target: b });
+  const v = view(g);
+  assert.equal(v.phase, 'result');
+  assert.deepEqual([...v.result.losers].sort(), ['A', 'B']);
+});
+
+test('Abstimmungszeit läuft ab → Auswertung; niemand gestimmt → keiner verliert', () => {
+  const { g, clock } = setup(['A', 'B'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  play(g); play(g);
+  clock.advance(46_000);
+  assert.ok(g.tick());
+  const v = view(g);
+  assert.equal(v.phase, 'result');
+  assert.deepEqual(v.result.losers, []);
+});
+
+test('0 Leben = raus, letzter Übriger gewinnt', () => {
+  const { g } = setup(['A', 'B', 'C'], { lives: 1, perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 3; i++) play(g);
+  for (const [a, b] of [['A', 'C'], ['B', 'C'], ['C', 'A']]) g.playerAction(a, { op: 'vote', target: b });
+  let v = view(g);
+  assert.ok(v.players.find((p) => p.id === 'C').out);
+  assert.ok(g.hostAction({ op: 'nextRound' }).ok);
+  // Runde 2: nur noch A und B, C wird übersprungen
+  assert.equal(play(g), 'A');
+  assert.equal(play(g), 'B');
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).error);
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  // Gleichstand A/B → Stichwahl, wieder gleich → beide raus → keiner übrig
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  v = view(g);
+  assert.equal(v.phase, 'over');
+  assert.equal(v.winner, null);
+});
+
+test('Gewinner, wenn einer übrig bleibt', () => {
+  const { g } = setup(['A', 'B'], { lives: 1, perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  play(g); play(g);
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  // Stichwahl: B stimmt nicht, Host beendet
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  g.hostAction({ op: 'closeVote' });
+  const v = view(g);
+  assert.equal(v.phase, 'over');
+  assert.equal(v.winner, 'A');
+  assert.equal(v.event.kind, 'over');
+});
+
+test('wer nach dem Start kommt, schaut zu; neues Spiel nimmt ihn mit', () => {
+  const { g } = setup(['A', 'B']);
+  g.hostAction({ op: 'start' });
+  g.join('Z', 'Zuspät');
+  assert.ok(view(g).players.find((p) => p.id === 'Z').spectator);
+  g.hostAction({ op: 'reset' });
+  assert.equal(view(g).phase, 'lobby');
+  assert.ok(!view(g).players.find((p) => p.id === 'Z').spectator);
+});
+
+test('Namen: eindeutig, gekürzt, ohne Steuerzeichen', () => {
+  const { g } = setup(['A']);
+  assert.ok(g.join('X', 'a').error);
+  assert.ok(g.join('Y', '   ').error);
+  assert.equal(cleanText('a‮b\n\tc' + 'x'.repeat(50), 20).length, 20);
+  assert.equal(cleanText('  Hallo   Welt ', 50), 'Hallo Welt');
+});
+
+test('Spieler entfernen während seiner Frage: Spiel läuft weiter', () => {
+  const { g } = setup(['A', 'B', 'C'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  g.hostAction({ op: 'ask', question: 'Q' });
+  assert.ok(g.hostAction({ op: 'kick', id: 'A' }).ok);
+  assert.equal(view(g).phase, 'reveal');
+  g.hostAction({ op: 'next' });
+  assert.equal(view(g).turnPlayer, 'B');
+});
+
+test('unbekannte Aktionen werden abgelehnt', () => {
+  const { g } = setup();
+  assert.ok(g.hostAction({ op: '__proto__' }).error);
+  assert.ok(g.hostAction({ op: 'toString' }).error);
+  assert.ok(g.playerAction('A', { op: 'start' }).error);
+});
+
+test('in der Lobby entfernte Spieler kommen nicht wieder rein', () => {
+  const { g } = setup(['A', 'B']);
+  assert.ok(g.hostAction({ op: 'kick', id: 'B' }).ok);
+  assert.match(g.join('B', 'B2').error, /entfernt/);
+  assert.equal(view(g).players.length, 1);
+});

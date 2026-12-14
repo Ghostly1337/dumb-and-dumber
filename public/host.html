@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Dumb and Dumber – Host</title>
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="host">
+  <header class="bar">
+    <a class="logo small" href="/">Dumb <span>and</span> Dumber</a>
+    <span class="room" id="room" aria-live="polite"></span>
+    <span class="conn" id="conn"></span>
+    <span class="spacer"></span>
+    <span id="tools"></span>
+  </header>
+  <div class="host-grid">
+    <main id="stage" class="stage" aria-live="polite"></main>
+    <aside class="side">
+      <section class="card">
+        <h2>Spieler</h2>
+        <ul id="players" class="plist"></ul>
+      </section>
+      <section class="card" id="qpanel">
+        <h2>Fragenliste</h2>
+        <p class="hint">Eine Frage pro Zeile. Lösung für dich mit <code>|</code> dahinter, z.&nbsp;B. <code>Hauptstadt von Kanada? | Ottawa</code>. Oder eine Datei laden (.txt oder .json). Bleibt nur in diesem Browser.</p>
+        <textarea id="qtext" rows="6" spellcheck="false"></textarea>
+        <div class="row">
+          <button type="button" id="qsave">Übernehmen</button>
+          <label class="file">Datei laden <input type="file" id="qfile" accept=".txt,.json,application/json,text/plain"></label>
+          <button type="button" class="ghost" id="qreset">Alle wieder offen</button>
+        </div>
+        <p class="hint" id="qinfo"></p>
+      </section>
+    </aside>
+  </div>
+  <script src="/vendor/qrcode.js"></script>
+  <script src="/js/qr.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/questions.js"></script>
+  <script src="/js/host.js"></script>
+</body>
+</html>
