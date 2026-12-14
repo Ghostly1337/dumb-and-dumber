@@ -46,24 +46,69 @@
   }
 
   // ---------- Fragenpool ----------
+  // Liste zum Durchsuchen (offen/gestellt abhaken, im Zug gezielt eine Frage nehmen),
+  // das Textfeld nur noch zum Eintippen/Bearbeiten der ganzen Liste.
   const qtext = $('#qtext');
+  const qlist = $('#qlist');
+  const SHOW_MAX = 200;
+  let filter = 'open';
+  let query = '';
   function poolInfo() {
     const open = pool.filter((x) => !x.used).length;
-    $('#qinfo').textContent = pool.length ? `${pool.length} Fragen, ${open} offen` : 'noch leer, Fragen gehen auch spontan';
+    $('#qinfo').textContent = pool.length ? `${pool.length} Fragen, ${open} offen` : 'noch leer';
+    renderPool();
+  }
+  function setEditor(on) {
+    $('#qedit').hidden = !on;
+    $('#qbrowse').hidden = on || !pool.length;
+    const t = $('#qeditToggle');
+    t.hidden = on;
+    t.textContent = pool.length ? 'Bearbeiten' : 'Eintippen';
+    t.setAttribute('aria-expanded', String(on));
+    if (on) qtext.value = E.questions.toText(pool);
   }
   function setPool(list) {
     // Notizen und „gestellt“-Markierung bleiben erhalten, wenn dieselbe Frage wieder auftaucht
     const old = new Map(pool.map((x) => [x.q, x]));
     pool = list.map((x) => ({ ...x, note: x.note || (old.get(x.q) || {}).note || '', used: x.used || !!(old.get(x.q) || {}).used }));
     E.questions.save(pool);
-    qtext.value = E.questions.toText(pool);
     pick = -1;
     draft = null;
+    setEditor(!pool.length);
     poolInfo();
     render();
   }
-  qtext.value = E.questions.toText(pool);
-  poolInfo();
+  function setUsed(x, used) { x.used = used; E.questions.save(pool); poolInfo(); }
+  // im Zug: diese Frage statt der zufälligen nehmen
+  function take(i) {
+    pick = i;
+    draft = pool[i].q;
+    render();
+    const ta = $('.qinput');
+    if (ta) ta.focus();
+  }
+  function renderPool() {
+    if (!pool.length) { qlist.replaceChildren(); return; }
+    const q = query.trim().toLowerCase();
+    const turn = !!s && s.phase === 'turn';
+    const rows = [];
+    let found = 0;
+    pool.forEach((x, i) => {
+      if ((filter === 'open' && x.used) || (filter === 'used' && !x.used)) return;
+      if (q && !x.q.toLowerCase().includes(q) && !x.a.toLowerCase().includes(q)) return;
+      if (found++ >= SHOW_MAX) return;
+      const text = [el('span.qq', x.q), x.a ? el('span.qa', x.a) : null];
+      rows.push(el('li.qitem' + (x.used ? '.used' : '') + (turn && i === pick && draft === x.q ? '.current' : ''),
+        el('input', { type: 'checkbox', checked: x.used, 'aria-label': 'Schon gestellt: ' + x.q, onchange: (e) => setUsed(x, e.target.checked) }),
+        turn ? el('button.qtake', { type: 'button', onclick: () => take(i), title: 'Diese Frage nehmen' }, text) : el('div.qtake', text)));
+    });
+    if (found > SHOW_MAX) rows.push(el('li.qmore.hint', `${found - SHOW_MAX} weitere, Suche eingrenzen.`));
+    if (!found) rows.push(el('li.qmore.hint', q ? 'Keine Frage passt zur Suche.' : filter === 'used' ? 'Noch keine Frage gestellt.' : 'Alle Fragen sind gestellt.'));
+    qlist.replaceChildren(...rows);
+  }
+
+  $('#qeditToggle').addEventListener('click', () => { setEditor(true); qtext.focus(); });
+  $('#qcancel').addEventListener('click', () => setEditor(false));
   $('#qsave').addEventListener('click', () => { setPool(E.questions.parse(qtext.value)); toast(`${pool.length} Fragen übernommen.`); });
   $('#qfile').addEventListener('change', async (ev) => {
     const f = ev.target.files[0];
@@ -75,7 +120,15 @@
     setPool(list);
     toast(`${list.length} Fragen geladen.`);
   });
+  $('#qsearch').addEventListener('input', (e) => { query = e.target.value; renderPool(); });
+  document.querySelectorAll('.seg [data-filter]').forEach((b) => b.addEventListener('click', () => {
+    filter = b.dataset.filter;
+    document.querySelectorAll('.seg [data-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    renderPool();
+  }));
   $('#qreset').addEventListener('click', () => { pool.forEach((x) => { x.used = false; }); E.questions.save(pool); poolInfo(); });
+  setEditor(!pool.length);
+  poolInfo();
 
   function nextPick() {
     pick = E.questions.pickRandom(pool, pick);
@@ -207,7 +260,8 @@
     return el('div',
       header(name(s.turnPlayer) + ' ist dran', roundInfo()),
       ta, solution(),
-      pool.length && pick < 0 ? el('p.hint', 'Alle Fragen aus dem Pool sind schon gestellt. Tipp eine ein oder setz sie unter Fragenliste wieder auf offen.') : null,
+      pool.length && pick < 0 ? el('p.hint', 'Alle Fragen aus der Liste sind schon gestellt. Tipp eine ein oder setz sie in der Fragenliste wieder auf offen.') : null,
+      pool.length ? el('p.hint', 'Lieber eine bestimmte Frage? Tipp sie in der Fragenliste an.') : null,
       el('div.actions',
         btn('Frage stellen', ask, 'primary.big'),
         pool.length ? btn('Andere Frage', () => { nextPick(); render(); }) : null,
@@ -317,12 +371,11 @@
       renderPlayers();
       return;
     }
-    // Fragenliste in der Lobby offen, im Spiel eingeklappt (lässt sich jederzeit aufklappen)
-    if ((stage.dataset.phase === 'lobby') !== (s.phase === 'lobby')) $('#qpanel').open = s.phase === 'lobby';
     stage.dataset.phase = s.phase;
     stage.dataset.turn = `${s.round}:${s.turnNo}`;
     stage.replaceChildren(VIEWS[s.phase]());
     renderPlayers();
+    renderPool();
     const tools = $('#tools');
     if (s.phase !== 'lobby' && !$('#resetBtn')) {
       tools.prepend(btn('Spiel beenden', () => { if (confirmReset()) act('reset'); }, 'ghost', { id: 'resetBtn' }));

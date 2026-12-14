@@ -27,13 +27,29 @@
       <details class="qpanel" id="qpanel" open>
         <summary>Fragenliste <span class="hint" id="qinfo"></span></summary>
         <div class="stack">
-          <p class="hint">Eine Frage pro Zeile, die Lösung für dich mit <code>|</code> dahinter, z.&nbsp;B. <code>Hauptstadt von Kanada? | Ottawa</code>. Oder eine Datei laden (.txt oder .json). Die Liste bleibt nur in diesem Browser.</p>
-          <textarea id="qtext" rows="7" spellcheck="false" aria-label="Fragenliste"></textarea>
-          <div class="row">
-            <button type="button" id="qsave">Übernehmen</button>
+          <div class="row qtools">
             <label class="file">Datei laden <input type="file" id="qfile" accept=".txt,.json,application/json,text/plain"></label>
-            <button type="button" class="ghost" id="qreset">Alle wieder offen</button>
+            <button type="button" id="qeditToggle" aria-expanded="false" aria-controls="qedit">Eintippen</button>
           </div>
+          <div class="qedit stack" id="qedit" hidden>
+            <p class="hint">Eine Frage pro Zeile, die Lösung für dich mit <code>|</code> dahinter, z.&nbsp;B. <code>Hauptstadt von Kanada? | Ottawa</code>. „Übernehmen“ ersetzt die Liste, schon gestellte Fragen bleiben markiert.</p>
+            <textarea id="qtext" rows="8" spellcheck="false" aria-label="Fragen eintippen"></textarea>
+            <div class="row">
+              <button type="button" class="primary" id="qsave">Übernehmen</button>
+              <button type="button" class="ghost" id="qcancel">Abbrechen</button>
+            </div>
+          </div>
+          <div class="qbrowse stack" id="qbrowse" hidden>
+            <input type="search" id="qsearch" placeholder="Fragen durchsuchen" aria-label="Fragen durchsuchen" autocomplete="off">
+            <div class="seg" role="group" aria-label="Welche Fragen zeigen">
+              <button type="button" data-filter="open" aria-pressed="true">Offen</button>
+              <button type="button" data-filter="used" aria-pressed="false">Gestellt</button>
+              <button type="button" data-filter="all" aria-pressed="false">Alle</button>
+            </div>
+            <ol class="qlist" id="qlist"></ol>
+            <button type="button" class="ghost" id="qreset">Alle wieder auf offen setzen</button>
+          </div>
+          <p class="hint">Die Liste bleibt nur in diesem Browser. Spieler sehen nie die Lösung.</p>
         </div>
       </details>
     </aside>
