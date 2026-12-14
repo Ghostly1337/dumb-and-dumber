@@ -121,14 +121,18 @@ kbd {
 }
 .banner { background: var(--falsch); color: #300704; padding: .55rem .85rem; border-radius: 8px; font-weight: 650; }
 
-/* ---------- Leben: gelbe Punkte, ein verlorenes ist durchgestrichen ---------- */
-.lives { display: inline-flex; gap: 5px; align-items: center; flex: none; }
-.life { width: 13px; height: 13px; border-radius: 50%; background: var(--gelb); }
-.life.broken { background: none; border: 1.5px solid var(--rand); position: relative; }
-.life.broken::after {
-  content: ""; position: absolute; left: -3px; right: -3px; top: 50%; height: 2px; margin-top: -1px;
-  background: var(--falsch); transform: rotate(-35deg); border-radius: 2px;
-}
+/* ---------- Leben: gelbe Herzen, ein verlorenes ist nur noch Umriss ---------- */
+.lives { display: inline-flex; gap: 3px; align-items: center; flex: none; }
+.life { width: 16px; height: 16px; display: block; }
+.life path { fill: var(--gelb); }
+.life.broken path { fill: none; stroke: var(--rand); stroke-width: 1.8; }
+
+/* Kreise pro Frage der Runde (nur beim Host in der Spielerliste) */
+.qdots { display: inline-flex; gap: 4px; align-items: center; flex: none; }
+.qdot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--rand); }
+.qdot.right { background: var(--richtig); border-color: var(--richtig); }
+.qdot.wrong { background: var(--falsch); border-color: var(--falsch); }
+.qdot.skip { background: var(--rand); }
 
 /* ---------- Zettel (Antwort auf Karopapier) ---------- */
 .slip {
@@ -286,8 +290,6 @@ input.code-input::placeholder { color: #4d5d56; }
 }
 .timer::after { content: " s"; font-size: .35em; font-weight: 600; color: var(--grau); }
 .timer.urgent { color: var(--falsch); }
-.upcoming { color: var(--grau); margin: 1rem 0 0; }
-.upcoming b { color: var(--kreide); font-weight: 600; }
 
 .reveal.right .stage-head h1 { color: var(--richtig); }
 .reveal.wrong .stage-head h1 { color: var(--falsch); }
@@ -304,7 +306,9 @@ input.code-input::placeholder { color: #4d5d56; }
 .pl.out .pname { text-decoration: line-through; text-decoration-color: var(--falsch); color: var(--grau); }
 .pl.out .lives { opacity: .5; }
 .pl .pname { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl .stat { color: var(--grau); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl .pinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.pl .pinfo .pname { flex: none; }
+.pl .pmeta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; }
 .pl .pact { display: flex; gap: 2px; }
 .pl .pact button { border-color: transparent; }
 .pl .pact button:hover:not(:disabled) { border-color: var(--rand); }
