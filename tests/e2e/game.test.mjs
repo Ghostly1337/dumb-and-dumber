@@ -94,6 +94,10 @@ test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', a
   await players.Anna.click('button.vote:has-text("Ben")');
   await players.Cem.click('button.vote:has-text("Ben")');
   await players.Ben.click('button.vote:has-text("Anna")');
+  // Host stimmt mit: erst mit seiner Stimme ist die Abstimmung vorbei
+  await host.locator('.vote-progress', { hasText: '3 von 4' }).waitFor();
+  assert.deepEqual(await host.locator('.host-votes button.vote .who').allTextContents(), ['Anna', 'Ben', 'Cem']);
+  await host.click('.host-votes button.vote:has-text("Ben")');
   await host.locator('.result h1', { hasText: 'Ben verliert ein Leben' }).waitFor();
   await players.Ben.locator('.result h1', { hasText: 'Du verlierst ein Leben' }).waitFor();
   assert.equal(await players.Ben.locator('#me .life.broken').count(), 1);
@@ -140,9 +144,13 @@ test('Gleichstand führt zur Stichwahl', async () => {
   await players.Emil.click('button.vote:has-text("Dora")');
   await players.Finn.click('button.vote:has-text("Dora")');
   await players.Gina.click('button.vote:has-text("Emil")');
+  await host.click('.host-votes button.vote:has-text("Finn")');
   await players.Finn.locator('h1', { hasText: 'Stichwahl' }).waitFor();
   assert.deepEqual((await players.Finn.locator('button.vote .who').allTextContents()).sort(), ['Dora', 'Emil']);
   await host.locator('h1', { hasText: 'Stichwahl' }).waitFor();
+  assert.deepEqual((await host.locator('.host-votes button.vote .who').allTextContents()).sort(), ['Dora', 'Emil']);
+  await host.click('.host-votes button.vote:has-text("Dora")');
+  await host.locator('.host-votes button.vote.chosen', { hasText: 'Dora' }).waitFor();
   assert.deepEqual(problems, []);
 });
 
