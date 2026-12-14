@@ -229,6 +229,13 @@
     return svg;
   };
 
+  // Fragen eines Spielers in dieser Runde: Frage + Haken (richtig) / Kreuz (falsch)
+  E.qlog = function (list) {
+    return E.el('ul.qlog', list.map((h) => E.el('li.' + (h.verdict || 'skip'),
+      E.el('span.v', { 'aria-label': E.verdictText(h.verdict) }, h.verdict === 'right' ? '✓' : h.verdict === 'wrong' ? '✗' : '–'),
+      E.el('span.q', h.question))));
+  };
+
   // Strichliste: je fünf Stimmen ein Bündel (vier Striche, einer quer)
   E.tally = function (n) {
     const box = E.el('span.strokes', { 'aria-label': `${n} ${n === 1 ? 'Stimme' : 'Stimmen'}`, role: 'img' });

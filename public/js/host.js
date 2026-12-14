@@ -217,8 +217,7 @@
       num('lives', 'Leben', [1, 9]),
       num('perPlayer', 'Fragen pro Spieler und Runde', [1, 5]),
       num('answerSec', 'Zeit zum Antworten (Sek.)', [5, 120]),
-      num('voteSec', 'Zeit zum Abstimmen (Sek.)', [10, 180]),
-      el('label.check', el('input', { type: 'checkbox', 'data-key': 'reveal', checked: st.reveal }), 'Antworten nach der Bewertung allen zeigen'));
+      num('voteSec', 'Zeit zum Abstimmen (Sek.)', [10, 180]));
     const n = s.players.filter((p) => !p.spectator).length;
     return el('div.lobby',
       header('Kommt rein', n ? `${n} ${n === 1 ? 'Spieler ist' : 'Spieler sind'} da` : 'Noch niemand da'),
@@ -283,43 +282,37 @@
         btn('Spieler überspringen', () => act('next'), 'ghost')));
   }
 
+  // Der Spieler antwortet mündlich. Der Host hört zu, sieht die Lösung und bewertet sofort
+  // (auch noch nach Ablauf der Zeit).
   function answer() {
+    const c = s.current;
     return el('div',
-      header(name(s.current.playerId) + ' antwortet …', roundInfo()),
-      el('p.question', s.current.question),
-      timerNode(),
-      el('div.actions', btn('Überspringen', () => act('next'), 'ghost')));
-  }
-
-  function judge() {
-    const a = s.current.answer;
-    return el('div',
-      header('Antwort von ' + name(s.current.playerId), roundInfo()),
-      el('p.question.small', s.current.question),
-      E.slip(a, { emptyText: 'Keine Antwort (Zeit abgelaufen)' }),
-      solutionFor(s.current.question),
+      header(name(c.playerId) + (c.timeUp ? ': Zeit ist um' : ' antwortet'), roundInfo()),
+      el('p.question', c.question),
+      c.timeUp ? el('p.timer.urgent.over', '0') : timerNode(),
+      solutionFor(c.question),
       el('div.actions.judge',
         btn(['Richtig ', el('kbd', 'R')], () => act('judge', { ok: true }), 'right.big', { 'aria-keyshortcuts': 'R' }),
-        btn(['Falsch ', el('kbd', 'F')], () => act('judge', { ok: false }), 'wrong.big', { 'aria-keyshortcuts': 'F' })));
+        btn(['Falsch ', el('kbd', 'F')], () => act('judge', { ok: false }), 'wrong.big', { 'aria-keyshortcuts': 'F' }),
+        btn('Überspringen', () => act('next'), 'ghost')));
   }
+  const judge = answer;
 
   function reveal() {
     const c = s.current;
     return el('div.reveal.' + (c.verdict || 'skip'),
-      header(E.verdictText(c.verdict), name(c.playerId) + ', ' + roundInfo()),
+      header(E.verdictText(c.verdict), roundInfo()),
       el('p.question.small', c.question),
-      c.answer !== undefined ? E.slip(c.answer, { verdict: c.verdict, mark: true }) : null,
+      c.verdict ? E.slip(name(c.playerId), { verdict: c.verdict, mark: true }) : null,
       el('div.actions', btn([s.turnNo >= s.turnCount ? 'Zur Abstimmung ' : 'Nächste Frage ', el('kbd', 'Leertaste')], () => act('next'), 'primary.big', { 'aria-keyshortcuts': 'Space' })));
   }
 
-  // Alle Antworten der Runde, nach Spieler sortiert (so sieht es auch das Handy)
+  // Alle Fragen der Runde nach Spieler, mit Haken/Kreuz (Gedächtnisstütze für die Abstimmung)
   function sheets() {
     const ids = [...new Set(s.history.map((h) => h.playerId))].filter((id) => !s.runoff || s.runoff.includes(id));
     return el('ul.sheets', ids.map((id) => el('li.sheet',
       el('span.who', name(id)),
-      el('ul.slips', s.history.filter((h) => h.playerId === id).map((h) => el('li',
-        el('span.q', h.question),
-        el('span.slip.mini.' + (h.verdict || 'skip') + (h.answer ? '' : '.none'), el('span.txt', h.answer || (h.verdict ? 'keine Antwort' : 'übersprungen')))))))));
+      E.qlog(s.history.filter((h) => h.playerId === id)))));
   }
 
   function vote() {
@@ -403,8 +396,9 @@
   document.addEventListener('keydown', (e) => {
     if (!s || e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (s.phase === 'judge' && k === 'r') act('judge', { ok: true });
-    else if (s.phase === 'judge' && k === 'f') act('judge', { ok: false });
+    const judging = s.phase === 'answer' || s.phase === 'judge';
+    if (judging && k === 'r') act('judge', { ok: true });
+    else if (judging && k === 'f') act('judge', { ok: false });
     else if (k === ' ' && s.phase === 'reveal') { e.preventDefault(); act('next'); }
     else if (k === ' ' && s.phase === 'result') { e.preventDefault(); act('nextRound'); }
   });

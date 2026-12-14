@@ -66,7 +66,7 @@ test('Hub: Unsinn vor der Anmeldung, kaputtes JSON und zu große Nachrichten wer
   const hub = createHub();
   const a = fakeSock();
   await hub.open(a, headers());
-  await hub.message(a, '{"op":"answer","text":"x"}');
+  await hub.message(a, '{"op":"vote","target":"x"}');
   assert.ok(last(a).fatal);
   const b = fakeSock();
   await hub.open(b, headers());

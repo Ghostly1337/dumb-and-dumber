@@ -80,7 +80,7 @@ test('WebSocket nur mit Login und von der eigenen Seite', async () => {
   });
 });
 
-test('ganzes Spiel über den Server: Host sieht Antwort, Mitspieler erst nach Bewertung', async () => {
+test('ganzes Spiel über den Server: keine getippten Antworten, nur der Host bewertet', async () => {
   await withServer(async (base) => {
     const cookie = await login(base);
     const host = wsClient(base, cookie);
@@ -102,17 +102,15 @@ test('ganzes Spiel über den Server: Host sieht Antwort, Mitspieler erst nach Be
     const other = players.find((p) => p !== first);
     host.send({ op: 'ask', question: 'Was ist 2+2?' });
     await first.next((m) => m.t === 'state' && m.s.phase === 'answer');
+    await other.next((m) => m.t === 'state' && m.s.phase === 'answer');
+    // Getippte Antworten gibt es nicht mehr (Antwort ist mündlich)
     first.send({ op: 'answer', text: 'Fisch' });
-    const hs = await host.next((m) => m.t === 'state' && m.s.phase === 'judge');
-    assert.equal(hs.s.current.answer, 'Fisch');
-    const os = await other.next((m) => m.t === 'state' && m.s.phase === 'judge');
-    assert.equal(os.s.current.answer, undefined);
+    await first.next((m) => m.t === 'error');
     // Fremde Aktion: Spieler darf nicht bewerten
     other.send({ op: 'judge', ok: true });
     await other.next((m) => m.t === 'error');
     host.send({ op: 'judge', ok: false });
     const rv = await other.next((m) => m.t === 'state' && m.s.phase === 'reveal');
-    assert.equal(rv.s.current.answer, 'Fisch');
     assert.equal(rv.s.current.verdict, 'wrong');
     [host, ...players].forEach((c) => c.ws.close());
   });

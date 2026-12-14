@@ -162,6 +162,8 @@ kbd {
 }
 .answer.empty { color: #7b8794; font-size: clamp(1.2rem, 3vw, 1.6rem); font-variation-settings: "INFM" 60; }
 .answer .txt { position: relative; z-index: 1; }
+/* nach der Bewertung steht nur der Name auf dem Zettel: so breit wie der Name */
+.reveal .answer { min-width: 0; padding-inline: .9em; }
 
 /* Rotstift-Marken: werden einmal gezogen, wenn die Bewertung kommt */
 .mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
@@ -177,18 +179,13 @@ kbd {
   @keyframes draw { to { clip-path: inset(-20% -5% -20% -5%); } }
 }
 
-/* kleine Zettel in der Abstimmung */
-.slips { display: flex; flex-wrap: wrap; gap: .45rem .55rem; list-style: none; padding: 0; margin: 0; }
-.slip.mini {
-  --k: 12px;
-  font-size: 1.05rem; line-height: 1.3; padding: .2rem .55rem .25rem; border-radius: 2px;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, .3);
-}
-.slip.mini:nth-child(2n) { transform: rotate(.8deg); }
-.slip.mini:nth-child(2n+1) { transform: rotate(-.7deg); }
-.slip.mini.wrong .txt { text-decoration: line-through var(--rotstift); text-decoration-thickness: 2px; }
-.slip.mini.right::after { content: "✓"; color: var(--gruenstift); font-weight: 800; margin-left: .35em; }
-.slip.mini.none { color: #7b8794; }
+/* Fragen eines Spielers in der Runde mit Haken/Kreuz (Gedächtnisstütze zur Abstimmung) */
+.qlog { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .35rem; }
+.qlog li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .45rem; align-items: baseline; }
+.qlog .v { font-weight: 800; font-size: 1.15rem; text-align: center; color: var(--grau); }
+.qlog .right .v { color: var(--richtig); }
+.qlog .wrong .v { color: var(--falsch); }
+.qlog .q { color: var(--grau); font-size: .9rem; line-height: 1.35; overflow-wrap: anywhere; }
 
 /* ---------- Strichliste ---------- */
 .tally { list-style: none; padding: 0; margin: 1.6rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: .9rem 1.4rem; align-items: center; }
@@ -383,14 +380,12 @@ button.qtake:hover { background: var(--tafel-2); }
   .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Abstimmung beim Host: alle Zettel der Runde nach Spieler */
+/* Abstimmung beim Host: alle Fragen der Runde nach Spieler */
 .vote-progress { font-size: 1.25rem; color: var(--grau); }
 .vote-progress strong { color: var(--kreide); font-variant-numeric: tabular-nums; }
 .sheets { list-style: none; padding: 0; margin: 1.8rem 0 0; display: flex; flex-direction: column; }
 .sheet { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--rand); align-items: start; }
 .sheet .who { font-weight: 700; font-size: 1.1rem; padding-top: .15rem; overflow: hidden; text-overflow: ellipsis; }
-.sheet .q { display: block; color: var(--grau); font-size: .85rem; margin-bottom: .25rem; }
-.sheet .slips { flex-direction: column; align-items: flex-start; gap: .8rem; }
 @media (max-width: 600px) { .sheet { grid-template-columns: 1fr; gap: .4rem; } }
 
 .result .stage-head h1, .over .stage-head h1 { max-width: 22ch; }
@@ -411,15 +406,6 @@ button.qtake:hover { background: var(--tafel-2); }
 .player .timer { font-size: 3.4rem; }
 .player .hint { font-size: .95rem; }
 .player .stage-head + .hint { margin-top: -.3rem; }
-.answer-form { display: flex; flex-direction: column; gap: .7rem; margin-top: .6rem; }
-input.answer-input {
-  font-family: var(--hand); font-variation-settings: "INFM" 100, "BNCE" 30; font-weight: 500;
-  font-size: 1.6rem; padding: .7rem .85rem; color: var(--kuli);
-  background-color: var(--papier);
-  background-image: linear-gradient(var(--karo) 1px, transparent 1px), linear-gradient(90deg, var(--karo) 1px, transparent 1px);
-  background-size: 18px 18px; border: 0; border-radius: 2px;
-}
-input.answer-input:focus-visible { outline-offset: 3px; }
 
 .chips { list-style: none; padding: 0; margin: .6rem 0 0; display: flex; flex-wrap: wrap; gap: .45rem; }
 .chips li { border: 1px solid var(--rand); border-radius: 999px; padding: .2rem .85rem; font-weight: 600; }

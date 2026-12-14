@@ -1,4 +1,4 @@
-// Spieler-Handy: beitreten, Frage sehen, eigene Antwort tippen, abstimmen.
+// Spieler-Handy: beitreten, Frage sehen, Antwort mündlich geben, abstimmen.
 (function () {
   const { el, $ } = E;
   const view = $('#view');
@@ -12,8 +12,6 @@
   let me = null;
   let stopTimer = null;
   let hostOnline = true;
-  let draft = '';
-  let draftKey = '';
   let lastMyTurn = '';
 
   $('#tools').append(E.muteButton());
@@ -113,45 +111,27 @@
       el('p.hint', 'Der Host stellt gleich die Frage.'));
   }
 
+  // Antworten sind mündlich: Wer dran ist, sagt die Antwort laut, alle sehen Frage und Zeit.
   function answer() {
     const c = s.current;
-    if (c.playerId !== me) {
-      return el('div', head(nameOf(c.playerId) + ' antwortet …', `Runde ${s.round}`), el('p.question', c.question), timerNode());
-    }
+    const mineNow = c.playerId === me;
     const k = `${s.round}:${s.turnNo}`;
-    if (k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate) navigator.vibrate(150); }
-    if (draftKey !== k) { draftKey = k; draft = ''; }
-    const input = el('input.answer-input', { maxlength: 140, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'send', 'aria-label': 'Deine Antwort', placeholder: 'Deine Antwort' });
-    input.value = draft;
-    input.addEventListener('input', () => { draft = input.value; });
-    const sendIt = (e) => {
-      e.preventDefault();
-      if (!input.value.trim()) { input.focus(); return; }
-      conn.send({ op: 'answer', text: input.value });
-    };
-    setTimeout(() => input.focus(), 0);
+    if (mineNow && k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate) navigator.vibrate(150); }
     return el('div',
-      head('Du bist dran!', `Runde ${s.round}`),
+      head(mineNow ? 'Du bist dran!' : nameOf(c.playerId) + ' antwortet', `Runde ${s.round}`),
       el('p.question', c.question),
-      timerNode(),
-      el('form.answer-form', { onsubmit: sendIt }, input, el('button.primary.big', { type: 'submit' }, 'Antwort senden')));
+      c.timeUp ? el('p.timer.urgent.over', '0') : timerNode(),
+      el('p.hint', mineNow ? (c.timeUp ? 'Zeit ist um. Der Host bewertet gleich.' : 'Sag deine Antwort laut.') : (c.timeUp ? 'Zeit ist um. Der Host bewertet gleich.' : 'Gut zuhören, gleich wird bewertet.')));
   }
-
-  function judge() {
-    const c = s.current;
-    return el('div',
-      head(c.playerId === me ? 'Der Host bewertet deine Antwort …' : 'Der Host bewertet …', `Runde ${s.round}`),
-      el('p.question.small', c.question),
-      c.answer !== undefined ? E.slip(c.answer) : null);
-  }
+  const judge = answer;
 
   function reveal() {
     const c = s.current;
-    const who = c.playerId === me ? 'Deine Antwort' : 'Antwort von ' + nameOf(c.playerId);
+    const who = c.playerId === me ? 'Du' : nameOf(c.playerId);
     return el('div.reveal.' + (c.verdict || 'skip'),
-      head(E.verdictText(c.verdict), who),
+      head(E.verdictText(c.verdict), `Runde ${s.round}`),
       el('p.question.small', c.question),
-      c.answer !== undefined ? E.slip(c.answer, { verdict: c.verdict, mark: true }) : null);
+      c.verdict ? E.slip(who, { verdict: c.verdict, mark: true }) : el('p.hint', who + ' wurde übersprungen.'));
   }
 
   function vote() {
@@ -160,15 +140,14 @@
     const candidates = s.players.filter((x) => !x.out && !x.spectator && x.id !== me && (!s.runoff || s.runoff.includes(x.id)));
     const title = s.runoff ? 'Stichwahl!' : 'Wer hatte die dümmste Antwort?';
     if (!canVote) return el('div', head(title, 'Abstimmung'), el('p.hint', 'Du schaust zu.'), timerNode());
-    const answersOf = (id) => s.history.filter((h) => h.playerId === id);
+    const questionsOf = (id) => s.history.filter((h) => h.playerId === id);
     return el('div',
       head(title, s.runoff ? 'Gleichstand: nur noch zwischen ' + s.runoff.map(nameOf).join(' und ') : 'Abstimmung'),
       timerNode(),
       el('ul.vote-list', candidates.map((x) => el('li',
         el('button.vote' + (s.myVote === x.id ? '.chosen' : ''), { type: 'button', 'aria-pressed': String(s.myVote === x.id), onclick: () => conn.send({ op: 'vote', target: x.id }) },
           el('span.who', x.name),
-          el('span.slips', answersOf(x.id).map((h) => el('span.slip.mini.' + (h.verdict || 'skip') + (h.answer ? '' : '.none'),
-            el('span.txt', h.answer !== undefined ? (h.answer || 'keine Antwort') : E.verdictText(h.verdict))))))))),
+          E.qlog(questionsOf(x.id)))))),
       el('p.hint', s.myVote ? 'Du kannst deine Stimme noch ändern.' : 'Tippe auf die Person mit der dümmsten Antwort.'),
       el('p.hint', `${s.voters} von ${s.voterCount} haben abgestimmt`));
   }
@@ -201,12 +180,6 @@
   function render() {
     if (stopTimer) { stopTimer(); stopTimer = null; }
     renderMe();
-    // Beim Tippen nicht neu zeichnen, wenn sich an der eigenen Frage nichts geändert hat
-    const typing = document.activeElement && document.activeElement.classList.contains('answer-input');
-    if (typing && s.phase === 'answer' && s.current.playerId === me && view.dataset.turn === `${s.round}:${s.turnNo}`) {
-      view.querySelector('.timer') && (stopTimer = E.countdown(view.querySelector('.timer'), s.deadline, conn));
-      return;
-    }
     view.dataset.turn = `${s.round}:${s.turnNo}`;
     const nodes = [VIEWS[s.phase]()];
     if (!hostOnline) nodes.unshift(el('p.banner', 'Der Host ist gerade nicht verbunden.'));

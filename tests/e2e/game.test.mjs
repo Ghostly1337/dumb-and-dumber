@@ -67,11 +67,12 @@ test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', a
     // Mitspieler sehen die Frage auch
     const other = players[names.find((x) => x !== n)];
     await other.locator('.question', { hasText: q }).waitFor();
-    await p.fill('.answer-input', n === 'Ben' ? 'Ein Pinguin' : '8');
-    await p.click('text=Antwort senden');
-    await host.locator('.answer', { hasText: n === 'Ben' ? 'Ein Pinguin' : '8' }).waitFor();
-    // Mitspieler sehen die Antwort vor der Bewertung nicht
-    assert.equal(await other.locator('.answer').count(), 0);
+    // Antwort ist mündlich: kein Eingabefeld, wer dran ist, wird zum Sprechen aufgefordert
+    await p.locator('.hint', { hasText: 'Sag deine Antwort laut' }).waitFor();
+    assert.equal(await p.locator('#view input, #view textarea').count(), 0);
+    assert.equal(await other.locator('.solution').count(), 0);
+    // Host sieht die Lösung schon während der Zeit läuft und kann sofort bewerten
+    await host.locator('.solution').waitFor();
     await host.click(n === 'Ben' ? 'button:has-text("Falsch")' : 'button:has-text("Richtig")');
     await other.locator('.reveal h1', { hasText: n === 'Ben' ? 'Falsch' : 'Richtig' }).waitFor();
     await host.locator('.reveal').waitFor();
@@ -91,6 +92,9 @@ test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', a
     const buttons = await p.locator('button.vote .who').allTextContents();
     assert.ok(!buttons.includes(n), `${n} kann nicht für sich stimmen`);
   }
+  // Gedächtnisstütze: Fragen mit Haken/Kreuz statt Antworttexten
+  await players.Anna.locator('button.vote:has-text("Ben") .qlog li.wrong').waitFor();
+  assert.equal(await players.Anna.locator('button.vote:has-text("Cem") .qlog li.right').count(), 1);
   await players.Anna.click('button.vote:has-text("Ben")');
   await players.Cem.click('button.vote:has-text("Ben")');
   await players.Ben.click('button.vote:has-text("Anna")');
@@ -130,8 +134,6 @@ test('Gleichstand führt zur Stichwahl', async () => {
     await host.locator('.stage h1', { hasText: `${n} ist dran` }).waitFor();
     await host.fill('.qinput', 'Frage für ' + n);
     await host.click('text=Frage stellen');
-    await players[n].fill('.answer-input', 'Antwort ' + n);
-    await players[n].click('text=Antwort senden');
     await host.click('button:has-text("Richtig")');
     await host.locator('.reveal').waitFor();
     await host.keyboard.press(' ');
@@ -146,7 +148,7 @@ test('Gleichstand führt zur Stichwahl', async () => {
   assert.deepEqual(problems, []);
 });
 
-test('XSS: Namen, Fragen und Antworten erscheinen als Text, nichts wird ausgeführt', async () => {
+test('XSS: Namen und Fragen erscheinen als Text, nichts wird ausgeführt', async () => {
   const evil = '<img src=x onerror="window.__pwned=1">';
   const host = await newPage();
   await host.goto(base + '/host.html');
@@ -165,13 +167,11 @@ test('XSS: Namen, Fragen und Antworten erscheinen als Text, nichts wird ausgefü
   await host.locator('.qinput').waitFor();
   await host.fill('.qinput', evil);
   await host.click('text=Frage stellen');
-  await ps[0].fill('.answer-input', evil);
-  await ps[0].click('text=Antwort senden');
-  await host.locator('.answer').waitFor();
-  assert.equal(await host.textContent('.answer'), evil);
+  await ps[1].locator('.question').waitFor();
+  assert.equal(await ps[1].textContent('.question'), evil);
   await host.click('button:has-text("Falsch")');
   await ps[1].locator('.reveal .answer').waitFor();
-  assert.equal(await ps[1].textContent('.reveal .answer'), evil);
+  assert.equal(await ps[1].textContent('.reveal .answer'), evil.slice(0, 20));
   for (const p of [host, ...ps]) {
     assert.equal(await p.evaluate(() => window.__pwned), undefined);
     assert.equal(await p.locator('img').count(), 0);
