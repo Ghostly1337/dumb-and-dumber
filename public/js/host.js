@@ -145,9 +145,12 @@
     s.players.forEach((p) => {
       const li = el('li.pl' + (p.out ? '.out' : '') + (p.online ? '' : '.offline') + (p.id === s.turnPlayer ? '.active' : ''),
         el('span.dot', { title: p.online ? 'verbunden' : 'getrennt' }),
-        el('span.pname', p.name),
-        p.spectator ? el('span.tag', 'schaut zu') : E.lives(p, s.settings.lives),
-        s.phase !== 'lobby' && !p.spectator ? el('span.stat', `${p.right}✓ ${p.wrong}✗`) : null,
+        // Name oben, darunter Herzen und Kreise: so bleibt der Name lesbar
+        el('span.pinfo',
+          el('span.pname', p.name),
+          el('span.pmeta',
+            p.spectator ? el('span.tag', 'schaut zu') : E.lives(p, s.settings.lives),
+            s.phase !== 'lobby' && !p.spectator ? E.rounds(s.history.filter((h) => h.playerId === p.id), p.out ? 0 : s.settings.perPlayer) : null)),
         el('span.pact',
           s.phase !== 'lobby' && !p.spectator ? btn('−', () => act('lives', { id: p.id, delta: -1 }), 'mini', { 'aria-label': `${p.name}: Leben abziehen` }) : null,
           s.phase !== 'lobby' && !p.spectator ? btn('+', () => act('lives', { id: p.id, delta: 1 }), 'mini', { 'aria-label': `${p.name}: Leben dazu` }) : null,
@@ -182,7 +185,19 @@
     return solutionNode(x);
   }
   function solutionNode(x) {
-    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, x.note ? el('span', x.note) : null);
+    const note = noteExtra(x);
+    return el('p.solution', x.a ? el('strong', 'Lösung: ', x.a) : null, note ? el('span', note) : null);
+  }
+  // Notizen aus den Fragensets beginnen oft selbst mit „Lösung: …“: das nicht doppelt zeigen
+  function noteExtra(x) {
+    let n = (x.note || '').trim();
+    const m = n.match(/^Lösung:\s*/i);
+    if (m) {
+      const rest = n.slice(m[0].length);
+      const cut = rest.indexOf(' · ');
+      n = cut >= 0 ? rest.slice(cut + 3).trim() : (x.a && rest.trim().toLowerCase() !== x.a.trim().toLowerCase() ? rest.trim() : '');
+    }
+    return n;
   }
   // Lösung zur gestellten Frage (für die Bewertung)
   function solutionFor(question) {
@@ -265,13 +280,7 @@
       el('div.actions',
         btn('Frage stellen', ask, 'primary.big'),
         pool.length ? btn('Andere Frage', () => { nextPick(); render(); }) : null,
-        btn('Spieler überspringen', () => act('next'), 'ghost')),
-      upcoming());
-  }
-
-  function upcoming() {
-    if (!s.upcoming.length) return null;
-    return el('p.upcoming', 'Danach: ', el('b', s.upcoming.map(name).join(', ')));
+        btn('Spieler überspringen', () => act('next'), 'ghost')));
   }
 
   function answer() {

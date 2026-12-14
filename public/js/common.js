@@ -170,10 +170,34 @@
   };
 
   // ---------- Anzeige ----------
-  // Leben als Punkte: volle und verlorene
+  // Leben als Herzen: volle und verlorene (Umriss, durchgestrichen)
+  const HEART = 'M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.6 4.5c2.2 0 3.7 1.3 5.4 3.3 1.7-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.8 4.2 7.2C19.5 16.4 12 21 12 21z';
+  E.heart = function (cls) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', cls);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', HEART);
+    svg.append(path);
+    return svg;
+  };
   E.lives = function (p, max) {
-    const box = E.el('span.lives', { 'aria-label': `${p.lives} von ${max} Leben` });
-    for (let i = 0; i < max; i++) box.append(E.el('span.life' + (i < p.lives ? '' : '.broken')));
+    const box = E.el('span.lives', { 'aria-label': `${p.lives} von ${max} Leben`, role: 'img' });
+    for (let i = 0; i < max; i++) box.append(E.heart('life' + (i < p.lives ? '' : ' broken')));
+    return box;
+  };
+
+  // Ein Kreis pro Frage der Runde: leer = noch nicht dran, grün = richtig, rot = falsch, grau = übersprungen
+  E.rounds = function (list, count) {
+    const right = list.filter((h) => h.verdict === 'right').length;
+    const wrong = list.filter((h) => h.verdict === 'wrong').length;
+    const box = E.el('span.qdots', { role: 'img', 'aria-label': `${right} richtig, ${wrong} falsch, ${Math.max(0, count - list.length)} offen` });
+    for (let i = 0; i < Math.max(count, list.length); i++) {
+      const v = list[i] ? (list[i].verdict || 'skip') : 'open';
+      box.append(E.el('span.qdot.' + v));
+    }
     return box;
   };
 
