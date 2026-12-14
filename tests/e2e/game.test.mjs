@@ -79,6 +79,10 @@ test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', a
   }
   const sounds = await players.Anna.evaluate(() => E.sound.log.slice());
   assert.deepEqual(sounds.filter((x) => x === 'right' || x === 'wrong'), ['right', 'wrong', 'right']);
+  // Spielerliste beim Host: ein Kreis pro Frage, grün/rot nach Bewertung; Leben als Herzen
+  assert.equal(await host.locator('#players .qdot.right').count(), 2);
+  assert.equal(await host.locator('#players .qdot.wrong').count(), 1);
+  assert.equal(await host.locator('#players .life').count(), 9);
 
   // Abstimmung: nicht für sich selbst
   for (const n of names) {
