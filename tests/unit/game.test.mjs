@@ -70,7 +70,9 @@ test('Abstimmung: nicht für sich selbst, meiste Stimmen = ein Leben weg', () =>
   assert.ok(g.playerAction('A', { op: 'vote', target: 'A' }).error);
   assert.ok(g.playerAction('A', { op: 'vote', target: 'C' }).ok);
   assert.ok(g.playerAction('B', { op: 'vote', target: 'C' }).ok);
-  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).ok); // alle haben gestimmt → Ende
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).ok);
+  assert.equal(view(g).phase, 'vote'); // der Host fehlt noch
+  assert.ok(g.hostAction({ op: 'vote', target: 'C' }).ok); // alle haben gestimmt → Ende
   const v = view(g);
   assert.equal(v.phase, 'result');
   assert.deepEqual(v.result.losers, ['C']);
@@ -87,6 +89,50 @@ test('Stimmen sind geheim: Spieler sehen nur die eigene', () => {
   assert.equal(view(g, 'B').myVote, null);
   assert.ok(!JSON.stringify(view(g, 'B')).includes('"C"]')); // keine Zuordnung Wähler → Ziel
   assert.equal(view(g, 'B').voters, 1);
+  assert.equal(view(g, 'B').voterCount, 4); // drei Spieler + Host
+});
+
+test('Host stimmt mit: Stimme zählt, ist änderbar und bleibt geheim', () => {
+  const { g } = setup(['A', 'B', 'C'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 3; i++) play(g);
+  assert.ok(g.hostAction({ op: 'vote', target: 'nobody' }).error);
+  assert.ok(g.hostAction({ op: 'vote', target: 'A' }).ok);
+  assert.ok(g.hostAction({ op: 'vote', target: 'C' }).ok); // umentschieden
+  assert.equal(view(g).myVote, 'C');
+  assert.equal(view(g).voters, 1);
+  assert.equal(view(g, 'A').myVote, null);
+  assert.ok(!JSON.stringify(view(g, 'A')).includes('#host'));
+  // Spieler: A 2, C 1. Mit der Host-Stimme für C: Gleichstand A/C → Stichwahl
+  g.playerAction('A', { op: 'vote', target: 'C' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  g.playerAction('C', { op: 'vote', target: 'A' });
+  let v = view(g);
+  assert.equal(v.phase, 'vote');
+  assert.deepEqual([...v.runoff].sort(), ['A', 'C']);
+  assert.equal(v.myVote, null); // neue Abstimmung, neue Stimme
+  // Stichwahl: Host stimmt wieder mit, Abstimmung endet erst mit seiner Stimme
+  g.playerAction('A', { op: 'vote', target: 'C' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  g.playerAction('C', { op: 'vote', target: 'A' });
+  assert.equal(view(g).phase, 'vote');
+  assert.ok(g.hostAction({ op: 'vote', target: 'B' }).error); // B steht nicht zur Wahl
+  g.hostAction({ op: 'vote', target: 'C' });
+  v = view(g);
+  assert.equal(v.phase, 'result');
+  assert.deepEqual([...v.result.losers].sort(), ['A', 'C']); // erneuter Gleichstand → beide verlieren
+});
+
+test('Host kann nicht für Ausgeschiedene oder außerhalb der Stichwahl stimmen', () => {
+  const { g } = setup(['A', 'B', 'C', 'D'], { perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  for (let i = 0; i < 4; i++) play(g);
+  for (const [a, b] of [['A', 'B'], ['B', 'A'], ['C', 'A'], ['D', 'B']]) g.playerAction(a, { op: 'vote', target: b });
+  g.hostAction({ op: 'closeVote' });
+  assert.deepEqual([...view(g).runoff].sort(), ['A', 'B']);
+  assert.ok(g.hostAction({ op: 'vote', target: 'C' }).error);
+  g.hostAction({ op: 'kick', id: 'D' });
+  assert.ok(g.hostAction({ op: 'vote', target: 'D' }).error);
 });
 
 test('Gleichstand → Stichwahl zwischen den Gleichplatzierten', () => {
@@ -97,6 +143,7 @@ test('Gleichstand → Stichwahl zwischen den Gleichplatzierten', () => {
   g.playerAction('B', { op: 'vote', target: 'A' });
   g.playerAction('C', { op: 'vote', target: 'A' });
   g.playerAction('D', { op: 'vote', target: 'B' });
+  g.hostAction({ op: 'vote', target: 'C' });
   let v = view(g);
   assert.equal(v.phase, 'vote');
   assert.deepEqual([...v.runoff].sort(), ['A', 'B']);
@@ -107,6 +154,7 @@ test('Gleichstand → Stichwahl zwischen den Gleichplatzierten', () => {
   g.playerAction('B', { op: 'vote', target: 'A' });
   g.playerAction('C', { op: 'vote', target: 'B' });
   g.playerAction('D', { op: 'vote', target: 'B' });
+  g.hostAction({ op: 'vote', target: 'A' });
   v = view(g);
   assert.equal(v.phase, 'result');
   assert.deepEqual(v.result.losers, ['B']);
@@ -118,7 +166,9 @@ test('erneuter Gleichstand in der Stichwahl: alle Gleichplatzierten verlieren ei
   g.hostAction({ op: 'start' });
   for (let i = 0; i < 4; i++) play(g);
   for (const [a, b] of [['A', 'B'], ['B', 'A'], ['C', 'A'], ['D', 'B']]) g.playerAction(a, { op: 'vote', target: b });
+  g.hostAction({ op: 'vote', target: 'C' });
   for (const [a, b] of [['A', 'B'], ['B', 'A'], ['C', 'A'], ['D', 'B']]) g.playerAction(a, { op: 'vote', target: b });
+  g.hostAction({ op: 'closeVote' }); // Host enthält sich
   const v = view(g);
   assert.equal(v.phase, 'result');
   assert.deepEqual([...v.result.losers].sort(), ['A', 'B']);
@@ -140,6 +190,7 @@ test('0 Leben = raus, letzter Übriger gewinnt', () => {
   g.hostAction({ op: 'start' });
   for (let i = 0; i < 3; i++) play(g);
   for (const [a, b] of [['A', 'C'], ['B', 'C'], ['C', 'A']]) g.playerAction(a, { op: 'vote', target: b });
+  g.hostAction({ op: 'vote', target: 'C' });
   let v = view(g);
   assert.ok(v.players.find((p) => p.id === 'C').out);
   assert.ok(g.hostAction({ op: 'nextRound' }).ok);
@@ -149,9 +200,11 @@ test('0 Leben = raus, letzter Übriger gewinnt', () => {
   g.playerAction('A', { op: 'vote', target: 'B' });
   assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).error);
   g.playerAction('B', { op: 'vote', target: 'A' });
+  g.hostAction({ op: 'closeVote' });
   // Gleichstand A/B → Stichwahl, wieder gleich → beide raus → keiner übrig
   g.playerAction('A', { op: 'vote', target: 'B' });
   g.playerAction('B', { op: 'vote', target: 'A' });
+  g.hostAction({ op: 'closeVote' });
   v = view(g);
   assert.equal(v.phase, 'over');
   assert.equal(v.winner, null);
@@ -163,6 +216,7 @@ test('Gewinner, wenn einer übrig bleibt', () => {
   play(g); play(g);
   g.playerAction('A', { op: 'vote', target: 'B' });
   g.playerAction('B', { op: 'vote', target: 'A' });
+  g.hostAction({ op: 'closeVote' });
   // Stichwahl: B stimmt nicht, Host beendet
   g.playerAction('A', { op: 'vote', target: 'B' });
   g.hostAction({ op: 'closeVote' });

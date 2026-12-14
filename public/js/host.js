@@ -307,23 +307,26 @@
       el('div.actions', btn([s.turnNo >= s.turnCount ? 'Zur Abstimmung ' : 'Nächste Frage ', el('kbd', 'Leertaste')], () => act('next'), 'primary.big', { 'aria-keyshortcuts': 'Space' })));
   }
 
-  // Alle Fragen der Runde nach Spieler, mit Haken/Kreuz (Gedächtnisstütze für die Abstimmung)
-  function sheets() {
-    const ids = [...new Set(s.history.map((h) => h.playerId))].filter((id) => !s.runoff || s.runoff.includes(id));
-    return el('ul.sheets', ids.map((id) => el('li.sheet',
-      el('span.who', name(id)),
-      E.qlog(s.history.filter((h) => h.playerId === id)))));
+  // Alle Lebenden (in der Stichwahl nur die Gleichplatzierten) mit ihren Fragen der Runde (✓/✗).
+  // Der Host stimmt mit: ein Klick auf eine Person ist seine Stimme, sie lässt sich noch ändern.
+  function voteList() {
+    const ids = s.players.filter((p) => !p.out && !p.spectator && (!s.runoff || s.runoff.includes(p.id))).map((p) => p.id);
+    return el('ul.vote-list.host-votes', ids.map((id) => el('li',
+      el('button.vote' + (s.myVote === id ? '.chosen' : ''), { type: 'button', 'aria-pressed': String(s.myVote === id), onclick: () => act('vote', { target: id }) },
+        el('span.who', name(id)),
+        E.qlog(s.history.filter((h) => h.playerId === id))))));
   }
 
   function vote() {
     const title = s.runoff ? 'Stichwahl: ' + s.runoff.map(name).join(' oder ') : 'Wer hatte die dümmste Antwort?';
     return el('div',
       header(title, `Runde ${s.round}, Abstimmung`),
-      el('div.vote-progress', el('strong', `${s.voters} von ${s.voterCount}`), ' haben abgestimmt'),
+      el('div.vote-progress', el('strong', `${s.voters} von ${s.voterCount}`), ' haben abgestimmt (du zählst mit)'),
       timerNode(),
       s.firstTally ? el('p.hint', 'Erste Abstimmung: ', tallyText(s.firstTally)) : null,
-      el('div.actions', btn('Abstimmung jetzt beenden', () => act('closeVote'))),
-      sheets());
+      el('p.hint', s.myVote ? 'Deine Stimme ist abgegeben, du kannst sie noch ändern.' : 'Du stimmst mit: klick auf die Person mit der dümmsten Antwort.'),
+      voteList(),
+      el('div.actions', btn('Abstimmung jetzt beenden', () => act('closeVote'))));
   }
 
   const tallyText = (t) => t.map(([id, n]) => `${name(id)} ${n}`).join(', ');

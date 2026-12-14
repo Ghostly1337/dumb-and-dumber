@@ -383,10 +383,10 @@ button.qtake:hover { background: var(--tafel-2); }
 /* Abstimmung beim Host: alle Fragen der Runde nach Spieler */
 .vote-progress { font-size: 1.25rem; color: var(--grau); }
 .vote-progress strong { color: var(--kreide); font-variant-numeric: tabular-nums; }
-.sheets { list-style: none; padding: 0; margin: 1.8rem 0 0; display: flex; flex-direction: column; }
-.sheet { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--rand); align-items: start; }
-.sheet .who { font-weight: 700; font-size: 1.1rem; padding-top: .15rem; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 600px) { .sheet { grid-template-columns: 1fr; gap: .4rem; } }
+.host-votes { margin-top: 1.2rem; }
+.host-votes button.vote { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.host-votes button.vote .who { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { .host-votes button.vote { grid-template-columns: 1fr; gap: .4rem; } }
 
 .result .stage-head h1, .over .stage-head h1 { max-width: 22ch; }
 .over .stage-head h1 { font-family: var(--hand); font-variation-settings: "INFM" 100, "BNCE" 100; color: var(--gelb); font-size: clamp(2.6rem, 7vw, 5.5rem); letter-spacing: -.02em; }
