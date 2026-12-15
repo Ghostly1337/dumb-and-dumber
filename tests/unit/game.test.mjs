@@ -267,3 +267,59 @@ test('in der Lobby entfernte Spieler kommen nicht wieder rein', () => {
   assert.match(g.join('B', 'B2').error, /entfernt/);
   assert.equal(view(g).players.length, 1);
 });
+
+test('Joker „Frage tauschen“: einmal pro Spiel, neue Frage mit voller Zeit', () => {
+  const { g, clock } = setup(['A', 'B', 'C'], { perPlayer: 2 });
+  g.hostAction({ op: 'start' });
+  g.hostAction({ op: 'ask', question: 'Alte Frage?' });
+  // nur wer dran ist, und nur bei laufender Frage
+  assert.ok(g.playerAction('B', { op: 'swap' }).error);
+  clock.advance(15_000);
+  assert.ok(g.playerAction('A', { op: 'swap' }).ok);
+  let v = view(g, 'B');
+  assert.equal(v.phase, 'turn');
+  assert.equal(v.turnPlayer, 'A');
+  assert.equal(v.turnNo, 1);
+  assert.equal(v.event.kind, 'joker');
+  assert.equal(v.swapped.playerId, 'A');
+  assert.equal(v.players.find((p) => p.id === 'A').joker, false);
+  assert.equal(v.players.find((p) => p.id === 'B').joker, true);
+  assert.equal(v.history.length, 0, 'getauschte Frage zählt nicht');
+  // neue Frage: Zeit beginnt von vorn
+  g.hostAction({ op: 'ask', question: 'Neue Frage?' });
+  v = view(g);
+  assert.equal(v.current.question, 'Neue Frage?');
+  assert.equal(v.deadline, clock.now() + 20_000);
+  assert.equal(v.swapped, null);
+  // zweites Mal geht nicht, auch nicht über den Host
+  assert.ok(g.playerAction('A', { op: 'swap' }).error);
+  assert.ok(g.hostAction({ op: 'swap' }).error);
+  g.hostAction({ op: 'judge', ok: true });
+  assert.ok(g.playerAction('A', { op: 'swap' }).error, 'nach der Bewertung kein Joker mehr');
+  g.hostAction({ op: 'next' });
+  // Host zieht den Joker für B (B ruft „Joker!“), auch nach Ablauf der Zeit
+  g.hostAction({ op: 'ask', question: 'Frage für B?' });
+  clock.advance(20_001);
+  g.tick();
+  assert.equal(view(g).phase, 'judge');
+  assert.ok(g.playerAction('B', { op: 'swap' }).error, 'Spieler selbst nur, solange die Zeit läuft');
+  assert.ok(g.hostAction({ op: 'swap' }).ok);
+  assert.equal(view(g).phase, 'turn');
+  assert.equal(view(g).turnPlayer, 'B');
+  assert.equal(view(g).swapped.n, 2);
+  // Joker gilt für das ganze Spiel, nicht pro Runde; neues Spiel gibt ihn zurück
+  g.hostAction({ op: 'next' });
+  assert.equal(view(g).swapped, null);
+  g.hostAction({ op: 'reset' });
+  assert.ok(view(g).players.every((p) => p.joker));
+});
+
+test('Joker: Spieler A kann ihn nicht für B auslösen, Zuschauer haben keinen Zug', () => {
+  const { g } = setup(['A', 'B']);
+  g.hostAction({ op: 'start' });
+  g.join('Z', 'Zuschauer');
+  g.hostAction({ op: 'ask', question: 'F?' });
+  assert.ok(g.playerAction('Z', { op: 'swap' }).error);
+  assert.ok(g.playerAction('B', { op: 'swap' }).error);
+  assert.equal(view(g).phase, 'answer');
+});

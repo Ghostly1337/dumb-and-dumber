@@ -224,3 +224,58 @@ test('Bedienelemente markieren beim Klicken keinen Text, die Frage schon', async
   assert.match(await sel(ps[0]), /Hauptstadt von Island/);
   assert.deepEqual(problems, []);
 });
+
+test('Joker „Frage tauschen“: Spieler tauscht am Handy, Host bekommt neue Frage, Zeit von vorn', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  await host.evaluate(() => { const t = document.querySelector('#qeditToggle'); if (!t.hidden) t.click(); });
+  await host.fill('#qtext', 'Erste Frage? | 1\nZweite Frage? | 2\nDritte Frage? | 3\nVierte Frage? | 4');
+  await host.click('#qsave');
+  await host.locator('#qinfo').filter({ hasText: '4 Fragen' }).waitFor();
+  const players = {};
+  for (const n of ['Jana', 'Kai']) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    players[n] = p;
+  }
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+  await host.locator('.stage h1', { hasText: 'Jana ist dran' }).waitFor();
+  const q1 = await host.inputValue('.qinput');
+  await host.click('text=Frage stellen');
+  const jana = players.Jana;
+  await jana.locator('.question', { hasText: q1 }).waitFor();
+  await jana.locator('#me .joker-tag', { hasText: 'Joker frei' }).waitFor();
+  // Nur wer dran ist, sieht den Knopf
+  assert.equal(await players.Kai.locator('button.joker').count(), 0);
+  // Zweimal tippen (Schutz vor Versehen)
+  await jana.click('button.joker');
+  await jana.locator('button.joker.armed').waitFor();
+  await jana.click('button.joker');
+  await host.locator('.joker-note', { hasText: 'Jana tauscht die Frage' }).waitFor();
+  await players.Kai.locator('.joker-note', { hasText: 'Jana tauscht' }).waitFor();
+  const q2 = await host.inputValue('.qinput');
+  assert.ok(q2 && q2 !== q1, 'neue Zufallsfrage vorausgefüllt');
+  assert.ok((await players.Kai.evaluate(() => E.sound.log)).includes('joker'));
+  await host.click('text=Frage stellen');
+  await jana.locator('.question', { hasText: q2 }).waitFor();
+  await jana.locator('#me .tag.used', { hasText: 'Joker weg' }).waitFor();
+  assert.equal(await jana.locator('button.joker').count(), 0, 'Joker nur einmal');
+  const t = Number(await jana.locator('.timer').textContent());
+  assert.ok(t >= 18, 'Zeit läuft von vorn: ' + t);
+  // Host: Jana hat keinen Joker mehr, Bewertung normal
+  await host.locator('.hint', { hasText: 'Jana hat den Joker schon benutzt' }).waitFor();
+  await host.click('button:has-text("Richtig")');
+  await host.locator('.reveal').waitFor();
+  await host.keyboard.press(' ');
+  // Kai ruft „Joker!“, der Host löst ihn für ihn aus
+  await host.locator('.stage h1', { hasText: 'Kai ist dran' }).waitFor();
+  await host.click('text=Frage stellen');
+  await host.click('button.joker');
+  await host.locator('.joker-note', { hasText: 'Kai tauscht die Frage' }).waitFor();
+  assert.deepEqual(problems, []);
+});
