@@ -236,6 +236,44 @@ test('wer nach dem Start kommt, schaut zu; neues Spiel nimmt ihn mit', () => {
   assert.ok(!view(g).players.find((p) => p.id === 'Z').spectator);
 });
 
+test('Zuschauer und Ausgeschiedene sehen die Abstimmung, stimmen aber nicht mit', () => {
+  const { g } = setup(['A', 'B', 'C'], { lives: 1, perPlayer: 1 });
+  g.hostAction({ op: 'start' });
+  g.join('Z', 'Zuspät');
+  for (let i = 0; i < 3; i++) play(g);
+  // Zuschauer sieht die Abstimmung und die Fragen, aber keine fremden Stimmen
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  const vz = view(g, 'Z');
+  assert.equal(vz.phase, 'vote');
+  assert.equal(vz.history.length, 3);
+  assert.equal(vz.myVote, null);
+  assert.equal(vz.voterCount, 4); // drei Lebende + Host, ohne Zuschauer
+  assert.equal(JSON.stringify(vz).includes('"votes"'), false);
+  assert.ok(g.playerAction('Z', { op: 'vote', target: 'A' }).error);
+  // Abstimmung endet, ohne auf den Zuschauer zu warten
+  g.playerAction('B', { op: 'vote', target: 'C' });
+  g.playerAction('C', { op: 'vote', target: 'B' });
+  g.hostAction({ op: 'vote', target: 'C' });
+  // Gleichstand B/C → Stichwahl
+  assert.ok(view(g).runoff);
+  g.playerAction('A', { op: 'vote', target: 'C' });
+  g.playerAction('B', { op: 'vote', target: 'C' });
+  g.playerAction('C', { op: 'vote', target: 'B' });
+  g.hostAction({ op: 'vote', target: 'C' });
+  const v = view(g);
+  assert.equal(v.phase, 'result');
+  assert.ok(v.players.find((p) => p.id === 'C').out);
+  assert.ok(!v.result.tally.some(([id]) => id === 'Z'));
+  // Runde 2: C ist raus, schaut weiter zu, darf aber nicht mehr stimmen
+  g.hostAction({ op: 'nextRound' });
+  play(g); play(g);
+  assert.equal(view(g, 'C').phase, 'vote');
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).error);
+  assert.ok(g.playerAction('Z', { op: 'vote', target: 'A' }).error);
+  assert.equal(view(g).voters, 0);
+  assert.equal(view(g).voterCount, 3);
+});
+
 test('Namen: eindeutig, gekürzt, ohne Steuerzeichen', () => {
   const { g } = setup(['A']);
   assert.ok(g.join('X', 'a').error);
