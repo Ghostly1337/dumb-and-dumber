@@ -88,6 +88,7 @@
     if (!p) return;
     box.replaceChildren(...[el('span.pname', p.name),
       p.spectator ? el('span.tag', 'schaut zu') : E.lives(p, s.settings.lives),
+      !p.spectator && !p.out && s.phase !== 'lobby' ? el('span.tag' + (p.joker ? '.joker-tag' : '.used'), { title: p.joker ? 'Joker „Frage tauschen“ noch frei' : 'Joker schon benutzt' }, p.joker ? 'Joker frei' : 'Joker weg') : null,
       p.out && !p.spectator ? el('span.tag.danger', 'raus') : null].filter(Boolean));
   }
 
@@ -109,9 +110,11 @@
 
   function turn() {
     const mineNext = s.turnPlayer === me;
+    const sw = s.swapped;
     return el('div',
       head(mineNext ? 'Gleich bist du dran!' : nameOf(s.turnPlayer) + ' ist dran', `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`),
-      el('p.hint', 'Der Host stellt gleich die Frage.'));
+      sw ? el('p.joker-note', el('strong', 'Joker! '), (sw.playerId === me ? 'Du tauschst' : nameOf(sw.playerId) + ' tauscht') + ' die Frage.') : null,
+      el('p.hint', sw ? 'Gleich kommt eine neue Frage, die Zeit läuft dann von vorn.' : 'Der Host stellt gleich die Frage.'));
   }
 
   // Antworten sind mündlich: Wer dran ist, sagt die Antwort laut, alle sehen Frage und Zeit.
@@ -120,11 +123,33 @@
     const mineNow = c.playerId === me;
     const k = `${s.round}:${s.turnNo}`;
     if (mineNow && k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(150); }
+    const p = mine();
+    const canSwap = mineNow && !c.timeUp && p && p.joker;
     return el('div',
       head(mineNow ? 'Du bist dran!' : nameOf(c.playerId) + ' antwortet', `Runde ${s.round}`),
       el('p.question', c.question),
       c.timeUp ? el('p.timer.urgent.over', '0') : timerNode(),
-      el('p.hint', mineNow ? (c.timeUp ? 'Zeit ist um. Der Host bewertet gleich.' : 'Sag deine Antwort laut.') : (c.timeUp ? 'Zeit ist um. Der Host bewertet gleich.' : 'Gut zuhören, gleich wird bewertet.')));
+      el('p.hint', mineNow ? (c.timeUp ? 'Zeit ist um. Der Host bewertet gleich.' : 'Sag deine Antwort laut.') : (c.timeUp ? 'Zeit ist um. Der Host bewertet gleich.' : 'Gut zuhören, gleich wird bewertet.')),
+      canSwap ? jokerButton() : null);
+  }
+
+  // Joker „Frage tauschen“: einmal pro Spiel. Zweimal tippen, damit er nicht aus Versehen weg ist.
+  let jokerArmed = false;
+  function jokerButton() {
+    const b = el('button.joker.big', { type: 'button' }, 'Joker: Frage tauschen');
+    const hint = el('p.hint.joker-hint', 'Einmal pro Spiel: du bekommst eine neue Frage.');
+    b.addEventListener('click', () => {
+      if (!jokerArmed) {
+        jokerArmed = true;
+        b.textContent = 'Nochmal tippen zum Tauschen';
+        b.classList.add('armed');
+        setTimeout(() => { jokerArmed = false; if (b.isConnected) { b.textContent = 'Joker: Frage tauschen'; b.classList.remove('armed'); } }, 3000);
+        return;
+      }
+      jokerArmed = false;
+      conn.send({ op: 'swap' });
+    });
+    return el('div.joker-box', b, hint);
   }
   const judge = answer;
 

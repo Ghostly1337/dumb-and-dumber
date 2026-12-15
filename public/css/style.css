@@ -106,6 +106,15 @@ button.ghost { border-color: transparent; color: var(--grau); }
 button.ghost:hover:not(:disabled) { color: var(--kreide); border-color: var(--rand); }
 button.right { background: var(--richtig); border-color: var(--richtig); color: #00261a; }
 button.wrong { background: var(--falsch); border-color: var(--falsch); color: #300704; }
+/* Joker „Frage tauschen“: gelb umrandet (Aktion für „dich“), gefüllt erst beim zweiten Tippen */
+button.joker { border: 2px dashed var(--gelb); color: var(--gelb); background: transparent; }
+button.joker.armed { background: var(--gelb); color: var(--gelb-ink); border-style: solid; }
+.joker-box { display: grid; gap: .35rem; margin-top: 1rem; }
+.joker-box button { width: 100%; }
+.joker-note { border-left: 3px solid var(--gelb); padding: .3rem 0 .3rem .75rem; }
+.joker-note strong { color: var(--gelb); }
+.tag.joker-tag { color: var(--gelb); border-color: currentColor; }
+.tag.used { opacity: .6; }
 button.mini { min-height: 32px; min-width: 32px; padding: 0 .45rem; border-radius: 8px; font-weight: 700; color: var(--grau); }
 button.mini:hover:not(:disabled) { color: var(--kreide); }
 button.danger:hover:not(:disabled) { border-color: var(--falsch); color: var(--falsch); }

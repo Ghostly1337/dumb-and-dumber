@@ -261,7 +261,8 @@
   function roundInfo() { return `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`; }
 
   function turn() {
-    const key = `${s.round}:${s.turnNo}`;
+    // Nach dem Joker gibt es sofort eine neue Zufallsfrage (die getauschte ist schon als gestellt markiert)
+    const key = `${s.round}:${s.turnNo}:${s.swapped ? s.swapped.n : 0}`;
     if (key !== lastTurnKey) { lastTurnKey = key; nextPick(); }
     const ta = el('textarea.qinput', { rows: 3, maxlength: 300, placeholder: 'Frage eintippen oder aus dem Pool nehmen', 'aria-label': 'Frage' });
     ta.value = draft || '';
@@ -276,6 +277,7 @@
     setTimeout(() => ta.focus(), 0);
     return el('div',
       header(name(s.turnPlayer) + ' ist dran', roundInfo()),
+      s.swapped ? el('p.joker-note', el('strong', 'Joker: '), name(s.swapped.playerId) + ' tauscht die Frage. Stell eine neue, die Zeit läuft dann von vorn.') : null,
       ta, solution(),
       pool.length && pick < 0 ? el('p.hint', 'Alle Fragen aus der Liste sind schon gestellt. Tipp eine ein oder setz sie in der Fragenliste wieder auf offen.') : null,
       pool.length ? el('p.hint', 'Lieber eine bestimmte Frage? Tipp sie in der Fragenliste an.') : null,
@@ -289,6 +291,7 @@
   // (auch noch nach Ablauf der Zeit).
   function answer() {
     const c = s.current;
+    const p = s.players.find((x) => x.id === c.playerId);
     return el('div',
       header(name(c.playerId) + (c.timeUp ? ': Zeit ist um' : ' antwortet'), roundInfo()),
       el('p.question', c.question),
@@ -297,7 +300,9 @@
       el('div.actions.judge',
         btn(['Richtig ', el('kbd', 'R')], () => act('judge', { ok: true }), 'right.big', { 'aria-keyshortcuts': 'R' }),
         btn(['Falsch ', el('kbd', 'F')], () => act('judge', { ok: false }), 'wrong.big', { 'aria-keyshortcuts': 'F' }),
-        btn('Überspringen', () => act('next'), 'ghost')));
+        p && p.joker ? btn('Joker: Frage tauschen', () => act('swap'), 'joker', { title: name(c.playerId) + ' hat den Joker noch' }) : null,
+        btn('Überspringen', () => act('next'), 'ghost')),
+      p && !p.joker ? el('p.hint', name(c.playerId) + ' hat den Joker schon benutzt.') : null);
   }
   const judge = answer;
 
@@ -375,12 +380,12 @@
       renderPlayers(); // Eingabe in den Einstellungen nicht unterbrechen
       return;
     }
-    if (s.phase === 'turn' && focusedQ && stage.dataset.phase === 'turn' && stage.dataset.turn === `${s.round}:${s.turnNo}`) {
+    if (s.phase === 'turn' && focusedQ && stage.dataset.phase === 'turn' && stage.dataset.turn === `${s.round}:${s.turnNo}:${s.swapped ? s.swapped.n : 0}`) {
       renderPlayers();
       return;
     }
     stage.dataset.phase = s.phase;
-    stage.dataset.turn = `${s.round}:${s.turnNo}`;
+    stage.dataset.turn = `${s.round}:${s.turnNo}:${s.swapped ? s.swapped.n : 0}`;
     stage.replaceChildren(VIEWS[s.phase]());
     renderPlayers();
     renderPool();
