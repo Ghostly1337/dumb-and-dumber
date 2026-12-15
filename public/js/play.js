@@ -94,7 +94,7 @@
 
   function timerNode() {
     const n = el('div.timer');
-    stopTimer = E.countdown(n, s.deadline, conn, (left) => { if (left > 0 && left <= 5 && s.phase === 'answer' && s.current.playerId === me) E.sound.play('tick'); });
+    stopTimer = E.countdown(n, s.deadline, conn, (left) => { if (left > 0 && left <= 5 && s.phase === 'answer' && s.current.playerId === me) E.sound.play('tick', left); });
     return n;
   }
 
@@ -203,21 +203,31 @@
   }
 
   function result() {
+    const age = E.since(E.resultKey(s));
+    const lost = (id) => s.result.losers.includes(id);
     return el('div.result', head(resultText(s.result), `Runde ${s.round}, Ergebnis`),
-      el('ul.tally', s.result.tally.map(([id, n]) => el('li' + (s.result.losers.includes(id) ? '.loser' : ''), el('span.who', nameOf(id)), E.tally(n)))));
+      // eigenes Leben weg: großes Herz, das auf dem Handy zerbricht
+      lost(me) ? el('div.bigheart', E.heartBreak('lostheart big', age)) : null,
+      el('ul.tally', s.result.tally.map(([id, n]) => el('li' + (lost(id) ? '.loser' : ''),
+        el('span.who', nameOf(id), lost(id) && id !== me ? E.heartBreak('lostheart', age) : null), E.tally(n)))));
   }
 
   function over() {
     const text = s.winner === me ? 'Du gewinnst!' : s.winner ? nameOf(s.winner) + ' gewinnt!' : 'Keiner bleibt übrig';
-    return el('div.over', head(text, 'Spielende'), s.result ? el('p.hint', resultText(s.result)) : null);
+    return E.resume(el('div.over', head(text, 'Spielende'), s.result ? el('p.hint', resultText(s.result)) : null), E.since(E.resultKey(s)));
   }
 
   const VIEWS = { lobby, turn, answer, judge, reveal, vote, result, over };
 
+  let lastPhase = '';
   function render() {
     if (stopTimer) { stopTimer(); stopTimer = null; }
+    // Zeit abgelaufen, während ich dran war: Gong
+    const turnKey = `${s.round}:${s.turnNo}`;
+    if (lastPhase === 'answer' && s.phase === 'judge' && view.dataset.turn === turnKey && s.current.playerId === me) E.sound.play('timeup');
+    lastPhase = s.phase;
     renderMe();
-    view.dataset.turn = `${s.round}:${s.turnNo}`;
+    view.dataset.turn = turnKey;
     const nodes = [VIEWS[s.phase]()];
     if (!hostOnline) nodes.unshift(el('p.banner', 'Der Host ist gerade nicht verbunden.'));
     view.replaceChildren(...nodes);

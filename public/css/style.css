@@ -452,3 +452,55 @@ button.vote.chosen .who {
 }
 button.vote.chosen .who::after { content: " ist gewählt"; font-weight: 600; font-size: .8em; }
 .result .tally { grid-template-columns: max-content 1fr; }
+
+/* ---------- Show-Effekte ---------- */
+/* Zerbrechendes Herz (Leben weg). --fx-delay setzt die Animation nach einem Neuzeichnen fort. */
+.breaking .half path { fill: var(--gelb); }
+.breaking .crack { fill: none; stroke: var(--tafel); stroke-width: 1.4; stroke-linejoin: round; opacity: 0; }
+.breaking .rest { fill: none; stroke: var(--rand); stroke-width: 1.8; opacity: 1; }
+.breaking .whole { opacity: 0; } /* ohne Animation: gleich der Endzustand */
+.lostheart { width: 1.1em; height: 1.1em; display: inline-block; vertical-align: -.15em; margin-left: .45em; }
+.lostheart.big { width: 6rem; height: 6rem; margin: 0; display: block; }
+.lostheart.big .rest { stroke-width: 1.2; }
+.bigheart { display: flex; justify-content: center; padding: .4rem 0 .2rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .breaking .rest { opacity: 0; animation: fx-rest .3s 1s ease-out forwards; animation-delay: calc(1s + var(--fx-delay, 0ms)); }
+  .breaking .whole { opacity: 1; transform-box: view-box; transform-origin: 50% 80%; animation: fx-shake .45s ease-in-out both; animation-delay: var(--fx-delay, 0ms); }
+  .breaking .crack { animation: fx-crack .2s .4s ease-out both; animation-delay: calc(.4s + var(--fx-delay, 0ms)); }
+  .breaking .half { transform-box: view-box; transform-origin: 50% 90%; animation: fx-fall-l 1s .55s cubic-bezier(.5, 0, .9, .6) both; animation-delay: calc(.55s + var(--fx-delay, 0ms)); }
+  .breaking .half.r { animation-name: fx-fall-r; }
+  .breaking .half path { animation: fx-redden .5s .3s ease-out both; animation-delay: calc(.3s + var(--fx-delay, 0ms)); }
+
+  @keyframes fx-shake {
+    0%, 100% { transform: none; }
+    15% { transform: translateX(-1.2px) rotate(-6deg) scale(1.12); }
+    35% { transform: translateX(1.2px) rotate(6deg) scale(1.12); }
+    55% { transform: translateX(-.8px) rotate(-4deg) scale(1.08); }
+    75% { transform: translateX(.6px) rotate(3deg) scale(1.04); }
+  }
+  @keyframes fx-crack { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fx-redden { to { fill: var(--falsch); } }
+  @keyframes fx-fall-l {
+    0% { transform: none; opacity: 1; }
+    25% { transform: translate(-1.5px, 0) rotate(-14deg); opacity: 1; }
+    100% { transform: translate(-4px, 16px) rotate(-38deg); opacity: 0; }
+  }
+  @keyframes fx-fall-r {
+    0% { transform: none; opacity: 1; }
+    25% { transform: translate(1.5px, 0) rotate(14deg); opacity: 1; }
+    100% { transform: translate(4px, 16px) rotate(38deg); opacity: 0; }
+  }
+  @keyframes fx-rest { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Countdown: in den letzten 5 Sekunden schlägt die Zahl wie ein Herz */
+  .timer.beat { animation: fx-beat .5s cubic-bezier(.2, .9, .3, 1.4); transform-origin: left center; }
+  @keyframes fx-beat { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
+
+  /* Sieger: Name wird wie mit Kreide groß hingeschrieben */
+  .over .stage-head h1 { animation: fx-pop .7s cubic-bezier(.2, .9, .3, 1.3) both; animation-delay: var(--fx-delay, 0ms); transform-origin: left bottom; }
+  @keyframes fx-pop { 0% { transform: scale(.6) rotate(-4deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+}
+
+/* Konfetti liegt über allem und fängt keine Klicks ab */
+canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 50; }

@@ -126,6 +126,8 @@
         last = left;
         node.textContent = String(left);
         node.classList.toggle('urgent', left <= 5);
+        // letzte Sekunden: die Zahl schlägt jede Sekunde einmal (Animation neu starten)
+        if (left <= 5 && left > 0) { node.classList.remove('beat'); void node.offsetWidth; node.classList.add('beat'); }
         onTick && onTick(left);
       }
     }
@@ -146,7 +148,7 @@
       } catch (e) { ctx = null; }
     },
     setMuted(v) { this.muted = v; E.store.set('muted', v ? '1' : null); },
-    play(kind) {
+    play(kind, arg) {
       this.log.push(kind);
       if (this.muted) return;
       this.unlock();
@@ -186,7 +188,8 @@
       else if (kind === 'life') { crack(0, 0.25); crack(0.18, 0.4, 0.4); tone(180, 0.05, 0.6, 'sine', 0.2, 60); }
       else if (kind === 'tie') { tone(740, 0, 0.15, 'square', 0.1); tone(740, 0.2, 0.15, 'square', 0.1); tone(988, 0.4, 0.3, 'square', 0.1); }
       else if (kind === 'over') { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.3)); }
-      else if (kind === 'tick') tone(1200, 0, 0.05, 'square', 0.05);
+      else if (kind === 'tick') { const n = Math.max(0, 5 - (arg || 5)); tone(900 + n * 110, 0, 0.06, 'square', 0.06 + n * 0.015); }
+      else if (kind === 'timeup') { tone(523, 0, 0.7, 'sine', 0.22); tone(392, 0.12, 0.8, 'sine', 0.18); }
       else if (kind === 'joker') { [587, 784, 659, 988].forEach((f, i) => tone(f, i * 0.07, 0.12, 'triangle', 0.18)); }
       else if (kind === 'turn') { tone(988, 0, 0.12, 'sine', 0.2); tone(1319, 0.12, 0.2, 'sine', 0.2); }
     },
@@ -208,8 +211,99 @@
   E.soundFor = function (s) {
     const seq = s.event ? s.event.seq : 0;
     // erster Zustand nach dem Laden: nichts nachspielen
-    if (lastEvent !== undefined && seq !== lastEvent && seq === s.seq) E.sound.play(s.event.kind);
+    if (lastEvent !== undefined && seq !== lastEvent && seq === s.seq) {
+      E.sound.play(s.event.kind);
+      if (s.event.kind === 'over' && s.winner) E.confetti();
+    }
     lastEvent = seq;
+  };
+
+  // ---------- Show-Effekte ----------
+  const calm = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  E.fx = { log: [] }; // für Tests: welche Effekte liefen
+
+  // Wie lange ist ein Ereignis schon her? Beim ersten Aufruf mit key beginnt die Uhr.
+  // So läuft eine Animation nach einem Neuzeichnen an derselben Stelle weiter statt neu.
+  const firstSeen = new Map();
+  E.since = function (key) {
+    const now = Date.now();
+    if (!firstSeen.has(key)) firstSeen.set(key, now);
+    return now - firstSeen.get(key);
+  };
+  // Animation an der Stelle fortsetzen, an der sie beim letzten Zeichnen war
+  const resume = (E.resume = (node, age) => { node.style.setProperty('--fx-delay', -age + 'ms'); return node; });
+
+  // Konfetti für den Sieger: Papierschnipsel (Karopapier, Kreide, Bleistiftgelb, Kuli) fallen von oben.
+  // Canvas über allem, fängt keine Klicks ab und verschwindet nach ein paar Sekunden.
+  E.confetti = function ({ duration = 5200 } = {}) {
+    E.fx.log.push('confetti');
+    if (calm()) return;
+    const old = document.querySelector('canvas.confetti');
+    if (old) old.remove();
+    const cv = E.el('canvas.confetti', { 'aria-hidden': 'true' });
+    document.body.append(cv);
+    const g = cv.getContext('2d');
+    if (!g) { cv.remove(); return; }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    let W = 0, H = 0;
+    const size = () => { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    size();
+    addEventListener('resize', size);
+    const css = getComputedStyle(document.documentElement);
+    const v = (n, f) => (css.getPropertyValue(n).trim() || f);
+    const colors = [v('--gelb', '#f7cb1b'), v('--gelb', '#f7cb1b'), v('--kreide', '#edf0e8'), '#7d95e8', v('--richtig', '#55d89f'), v('--falsch', '#ff7a6e')];
+    const paper = v('--papier', '#f7f5ee'), karo = v('--karo', '#d6e0ec');
+    const n = Math.round(Math.min(220, Math.max(90, W * H / 6000)));
+    const bits = [];
+    for (let i = 0; i < n; i++) {
+      const sheet = Math.random() < 0.22; // Schnipsel aus dem Karoheft
+      const s = sheet ? 10 + Math.random() * 7 : 5 + Math.random() * 6;
+      bits.push({
+        x: Math.random() * W, y: -20 - Math.random() * H * 0.9,
+        w: s, h: sheet ? s : s * (0.45 + Math.random() * 0.5),
+        vy: 1.6 + Math.random() * 2.4, vx: (Math.random() - 0.5) * 1.2,
+        rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.18,
+        flip: Math.random() * Math.PI * 2, vf: 0.05 + Math.random() * 0.12,
+        sway: Math.random() * Math.PI * 2,
+        color: sheet ? paper : colors[i % colors.length], sheet,
+      });
+    }
+    const t0 = performance.now();
+    let last = t0;
+    function frame(now) {
+      const dt = Math.min(3, (now - last) / 16.7);
+      last = now;
+      const t = now - t0;
+      const fade = t > duration - 900 ? Math.max(0, (duration - t) / 900) : 1;
+      g.clearRect(0, 0, W, H);
+      g.globalAlpha = fade;
+      for (const b of bits) {
+        b.sway += 0.04 * dt;
+        b.x += (b.vx + Math.sin(b.sway) * 0.8) * dt;
+        b.y += b.vy * dt;
+        b.rot += b.vr * dt;
+        b.flip += b.vf * dt;
+        if (b.y > H + 20 && t < duration - 1800) { b.y = -20; b.x = Math.random() * W; }
+        g.save();
+        g.translate(b.x, b.y);
+        g.rotate(b.rot);
+        g.scale(1, Math.cos(b.flip)); // dreht sich im Fallen um die eigene Achse
+        g.fillStyle = b.color;
+        g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        if (b.sheet) {
+          g.strokeStyle = karo;
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(-b.w / 2, 0); g.lineTo(b.w / 2, 0);
+          g.moveTo(0, -b.h / 2); g.lineTo(0, b.h / 2);
+          g.stroke();
+        }
+        g.restore();
+      }
+      if (t < duration) requestAnimationFrame(frame);
+      else { cv.remove(); removeEventListener('resize', size); }
+    }
+    requestAnimationFrame(frame);
   };
 
   // ---------- Anzeige ----------
@@ -226,10 +320,49 @@
     svg.append(path);
     return svg;
   };
+  // Merkt sich, wie viele Leben zuletzt angezeigt wurden: fehlt eins, zerbricht das Herz
+  // (nicht beim ersten Laden, da wäre es ja schon vorher weg gewesen).
+  const shownLives = new Map();
+  const BREAK_MS = 1600;
   E.lives = function (p, max) {
+    const prev = shownLives.get(p.id);
+    if (prev != null && p.lives < prev) firstSeen.set('lives:' + p.id, Date.now());
+    if (prev != null && p.lives > prev) firstSeen.delete('lives:' + p.id);
+    if (prev == null || p.lives !== prev) shownLives.set(p.id, p.lives);
+    const age = firstSeen.has('lives:' + p.id) ? E.since('lives:' + p.id) : Infinity;
     const box = E.el('span.lives', { 'aria-label': `${p.lives} von ${max} Leben`, role: 'img' });
-    for (let i = 0; i < max; i++) box.append(E.heart('life' + (i < p.lives ? '' : ' broken')));
+    for (let i = 0; i < max; i++) {
+      // das zuletzt verlorene Herz (rechts neben den vollen) zerbricht noch
+      if (i === p.lives && age < BREAK_MS) box.append(E.heartBreak('life', age));
+      else box.append(E.heart('life' + (i < p.lives ? '' : ' broken')));
+    }
     return box;
+  };
+
+  // Zerbrechendes Herz: wackelt, reißt entlang eines Zickzacks, die Hälften kippen weg und fallen,
+  // zurück bleibt der Umriss wie bei einem verlorenen Leben. age: schon vergangene ms der Animation.
+  let clipId = 0;
+  const CRACK = '12,7.8 10.4,11 13.3,13.6 10.7,16.6 12.7,19.2 12,21';
+  E.heartBreak = function (cls, age = 0) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+    const svg = mk('svg', { class: cls + ' breaking', viewBox: '0 0 24 24', 'aria-hidden': 'true', overflow: 'visible' });
+    const id = 'hb' + (++clipId);
+    const defs = mk('defs', {});
+    defs.append(mk('clipPath', { id: id + 'l' }), mk('clipPath', { id: id + 'r' }));
+    defs.children[0].append(mk('polygon', { points: `-4,-4 12,-4 ${CRACK} 12,30 -4,30` }));
+    defs.children[1].append(mk('polygon', { points: `28,-4 12,-4 ${CRACK} 12,30 28,30` }));
+    svg.append(defs, mk('path', { class: 'rest', d: HEART }));
+    const whole = mk('g', { class: 'whole' });
+    ['l', 'r'].forEach((side) => {
+      const half = mk('g', { class: 'half ' + side, 'clip-path': `url(#${id + side})` });
+      half.append(mk('path', { d: HEART }));
+      whole.append(half);
+    });
+    whole.append(mk('polyline', { class: 'crack', points: CRACK }));
+    svg.append(whole);
+    resume(svg, age);
+    return svg;
   };
 
   // Ein Kreis pro Frage der Runde: leer = noch nicht dran, grün = richtig, rot = falsch, grau = übersprungen
@@ -291,6 +424,9 @@
     }
     return box;
   };
+
+  // Schlüssel für das Ergebnis dieser Runde (für E.since): bleibt beim Neuzeichnen gleich
+  E.resultKey = (s) => 'result:' + (s.event ? s.event.seq : s.round);
 
   E.nameOf = (s, id) => { const p = s.players.find((x) => x.id === id); return p ? p.name : '?'; };
   E.verdictText = (v) => (v === 'right' ? 'Richtig' : v === 'wrong' ? 'Falsch' : 'Übersprungen');
