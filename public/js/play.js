@@ -139,10 +139,19 @@
     const canVote = p && !p.out && !p.spectator;
     const candidates = s.players.filter((x) => !x.out && !x.spectator && x.id !== me && (!s.runoff || s.runoff.includes(x.id)));
     const title = s.runoff ? 'Stichwahl!' : 'Wer hatte die dümmste Antwort?';
-    if (!canVote) return el('div', head(title, 'Abstimmung'), el('p.hint', 'Du schaust zu.'), timerNode());
+    const sub = s.runoff ? 'Gleichstand: nur noch zwischen ' + s.runoff.map(nameOf).join(' und ') : 'Abstimmung';
     const questionsOf = (id) => s.history.filter((h) => h.playerId === id);
+    // Ausgeschiedene und Zuschauer sehen dieselbe Liste, aber ohne Knöpfe: zugucken ja, abstimmen nein
+    if (!canVote) {
+      return el('div',
+        head(title, sub),
+        timerNode(),
+        el('p.hint.watching', p && p.out && !p.spectator ? 'Du bist raus und stimmst nicht mehr mit ab. Du kannst aber zuschauen.' : 'Du schaust zu und stimmst nicht mit ab.'),
+        el('ul.vote-list', candidates.map((x) => el('li', el('div.vote.watch', el('span.who', x.name), E.qlog(questionsOf(x.id)))))),
+        el('p.hint', `${s.voters} von ${s.voterCount} haben abgestimmt`));
+    }
     return el('div',
-      head(title, s.runoff ? 'Gleichstand: nur noch zwischen ' + s.runoff.map(nameOf).join(' und ') : 'Abstimmung'),
+      head(title, sub),
       timerNode(),
       el('ul.vote-list', candidates.map((x) => el('li',
         el('button.vote' + (s.myVote === x.id ? '.chosen' : ''), { type: 'button', 'aria-pressed': String(s.myVote === x.id), onclick: () => conn.send({ op: 'vote', target: x.id }) },

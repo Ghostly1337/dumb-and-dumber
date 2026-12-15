@@ -156,6 +156,48 @@ test('Gleichstand führt zur Stichwahl', async () => {
   assert.deepEqual(problems, []);
 });
 
+test('Zuschauer sieht die Abstimmung ohne Knöpfe und stimmt nicht mit', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  await host.fill('input[data-key=perPlayer]', '1');
+  await host.locator('input[data-key=perPlayer]').dispatchEvent('change');
+  await host.locator('body').click({ position: { x: 5, y: 300 } });
+  const join = async (n) => {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    return p;
+  };
+  const hugo = await join('Hugo');
+  const ida = await join('Ida');
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+  const zoe = await join('Zoe');
+  await zoe.locator('#me .tag', { hasText: 'schaut zu' }).waitFor();
+  for (const n of ['Hugo', 'Ida']) {
+    await host.locator('.stage h1', { hasText: `${n} ist dran` }).waitFor();
+    await host.fill('.qinput', 'Frage für ' + n);
+    await host.click('text=Frage stellen');
+    await zoe.locator('.question', { hasText: 'Frage für ' + n }).waitFor();
+    await host.click('button:has-text("Richtig")');
+    await host.locator('.reveal').waitFor();
+    await host.keyboard.press(' ');
+  }
+  await zoe.locator('.hint.watching', { hasText: 'stimmst nicht mit ab' }).waitFor();
+  assert.equal(await zoe.locator('button.vote').count(), 0);
+  assert.deepEqual((await zoe.locator('.vote.watch .who').allTextContents()).sort(), ['Hugo', 'Ida']);
+  assert.equal(await zoe.locator('.vote.watch .qlog li.right').count(), 2);
+  await hugo.click('button.vote:has-text("Ida")');
+  await zoe.locator('.hint', { hasText: '1 von 3 haben abgestimmt' }).waitFor();
+  await ida.click('button.vote:has-text("Hugo")');
+  await host.click('.host-votes button.vote:has-text("Ida")');
+  await zoe.locator('.result').waitFor();
+  assert.deepEqual(problems, []);
+});
+
 test('XSS: Namen und Fragen erscheinen als Text, nichts wird ausgeführt', async () => {
   const evil = '<img src=x onerror="window.__pwned=1">';
   const host = await newPage();

@@ -420,6 +420,13 @@ button.vote {
   width: 100%; flex-direction: column; align-items: flex-start; gap: .55rem; text-align: left;
   padding: .85rem 1rem 1rem; border-radius: 12px; border: 1.5px solid var(--rand); background: var(--tafel-2);
 }
+/* Zuschauer und Ausgeschiedene: dieselbe Liste, nur zum Ansehen */
+div.vote.watch {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .55rem;
+  padding: .85rem 1rem 1rem; border-radius: 12px; border: 1.5px dashed var(--rand);
+}
+div.vote.watch .who { font-size: 1.25rem; font-weight: 800; }
+.hint.watching { color: var(--kreide); }
 button.vote .who { font-size: 1.25rem; font-weight: 800; padding: 0 .15em; margin-left: -.15em; border-radius: 3px; }
 button.vote.chosen { border-color: var(--gelb); }
 /* gewählt: Name mit Textmarker angestrichen */
