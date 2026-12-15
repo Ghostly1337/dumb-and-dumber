@@ -279,3 +279,63 @@ test('Joker „Frage tauschen“: Spieler tauscht am Handy, Host bekommt neue Fr
   await host.locator('.joker-note', { hasText: 'Kai tauscht die Frage' }).waitFor();
   assert.deepEqual(problems, []);
 });
+
+test('Wiederbeitritt: Neuladen, zweiter Tab und neues Gerät landen auf demselben Platz', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  const players = {};
+  for (const n of ['Anna', 'Ben']) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    players[n] = p;
+  }
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+  await host.locator('.stage h1', { hasText: 'Anna ist dran' }).waitFor();
+  await host.fill('.qinput', 'Wie viele Beine hat ein Käfer?');
+  await host.click('text=Frage stellen');
+  const { Anna: anna, Ben: ben } = players;
+  await anna.locator('.question', { hasText: 'Käfer' }).waitFor();
+
+  // Spieler lädt neu: ohne Formular direkt zurück, mitten in der Frage
+  await anna.reload();
+  await anna.locator('.question', { hasText: 'Käfer' }).waitFor();
+  await anna.locator('.hint', { hasText: 'Sag deine Antwort laut' }).waitFor();
+  assert.equal(await anna.locator('#me .life').count(), 3);
+  assert.ok(await anna.locator('#joinForm').isHidden());
+
+  // Host lädt neu: gleicher Raum, kann weiter bewerten
+  await host.reload();
+  await host.locator('#room').filter({ hasText: room }).waitFor();
+  await host.click('button:has-text("Richtig")');
+  await anna.locator('.reveal h1', { hasText: 'Richtig' }).waitFor();
+
+  // Zweiter Tab: der erste ruht mit Hinweis, statt sich mit dem zweiten ewig abzuwechseln
+  const tab2 = await anna.context().newPage();
+  await tab2.goto(`${base}/play.html?r=${room}`);
+  await tab2.locator('.reveal h1', { hasText: 'Richtig' }).waitFor();
+  await anna.locator('#replaced').waitFor();
+  await anna.waitForTimeout(1500);
+  assert.equal(await tab2.locator('#replaced').count(), 0);
+  await anna.click('#replaced button');
+  await tab2.locator('#replaced').waitFor();
+  await anna.locator('.reveal h1', { hasText: 'Richtig' }).waitFor();
+  await tab2.close();
+
+  // Neues Gerät (anderer Browser, Speicher leer): gleicher Name übernimmt Bens Platz
+  await ben.context().close();
+  await host.locator('#players li.offline', { hasText: 'Ben' }).waitFor();
+  const ben2 = await newPage({ width: 390, height: 800 });
+  await ben2.goto(`${base}/play.html?r=${room}`);
+  await ben2.fill('#name', 'Ben');
+  await ben2.click('#joinForm button[type=submit]');
+  await ben2.locator('#me .pname').filter({ hasText: 'Ben' }).waitFor();
+  assert.equal(await ben2.locator('#me .tag', { hasText: 'schaut zu' }).count(), 0);
+  await host.keyboard.press(' ');
+  await ben2.locator('.stage-head h1', { hasText: 'Gleich bist du dran' }).waitFor();
+  assert.deepEqual(problems, []);
+});

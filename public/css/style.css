@@ -132,6 +132,12 @@ kbd {
   background: var(--kreide); color: var(--tafel); padding: .7rem 1rem; border-radius: 10px;
   font-weight: 600; max-width: min(90vw, 32rem); z-index: 20; box-shadow: 0 10px 30px -10px #000;
 }
+/* Raum ist in einem anderen Tab/Gerät offen: diese Seite ruht */
+.replaced {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 1.2rem;
+  background: color-mix(in srgb, var(--tafel) 92%, transparent);
+}
+.replaced-box { max-width: 26rem; display: grid; gap: 1rem; text-align: center; font-size: 1.1rem; }
 .banner { background: var(--falsch); color: #300704; padding: .55rem .85rem; border-radius: 8px; font-weight: 650; }
 
 /* ---------- Leben: gelbe Herzen, ein verlorenes ist nur noch Umriss ---------- */

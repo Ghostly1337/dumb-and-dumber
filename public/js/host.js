@@ -18,7 +18,10 @@
 
   const conn = E.connect({
     hello: () => ({ op: 'host', room, token }),
-    onStatus: (st) => { $('#conn').textContent = st === 'online' ? '' : 'Verbindung weg, verbinde neu …'; },
+    onStatus: (st) => {
+      $('#conn').textContent = st === 'offline' ? 'Verbindung weg, verbinde neu …' : st === 'stopped' ? 'Verbindung beendet, bitte neu laden' : '';
+      E.replaced(st === 'replaced', () => conn);
+    },
     onMessage(m) {
       if (m.t === 'hello') {
         room = m.room;

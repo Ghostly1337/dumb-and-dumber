@@ -37,41 +37,83 @@
   // ---------- Verbindung ----------
   // Baut die WebSocket-Verbindung auf und hält sie: nach einem Abbruch automatisch neu verbinden,
   // dabei schickt hello() jedes Mal die Anmeldung (Host-Schlüssel bzw. Geräteschlüssel).
+  // Status für onStatus: 'online' | 'offline' (verbindet neu) | 'replaced' (in anderem Tab/Gerät
+  // geöffnet, wartet auf retry()) | 'stopped' (Fehler, z. B. Raum weg).
   E.connect = function ({ hello, onMessage, onStatus }) {
+    const SILENT_MS = 40_000; // Server schickt alle 15 s ein Lebenszeichen
     let ws = null;
     let tries = 0;
     let stopped = false;
     let offset = 0;
+    let lastMsg = Date.now();
+    let retryTimer = null;
+    const status = (st) => onStatus && onStatus(st);
     function open() {
       if (stopped) return;
+      clearTimeout(retryTimer);
       const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws';
-      ws = new WebSocket(url);
-      ws.onopen = () => { tries = 0; onStatus && onStatus('online'); ws.send(JSON.stringify(hello())); };
-      ws.onmessage = (ev) => {
+      const sock = (ws = new WebSocket(url));
+      lastMsg = Date.now();
+      sock.onopen = () => { tries = 0; status('online'); sock.send(JSON.stringify(hello())); };
+      sock.onmessage = (ev) => {
+        lastMsg = Date.now();
         let m;
         try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === 'state' && m.s && typeof m.s.now === 'number') offset = m.s.now - Date.now();
         if (m.t === 'error' && m.fatal) stopped = true;
         onMessage(m);
       };
-      ws.onclose = () => {
-        onStatus && onStatus(stopped ? 'stopped' : 'offline');
+      sock.onclose = (ev) => {
+        if (sock !== ws) return; // schon durch eine neue Verbindung ersetzt
+        if (ev.code === 4009) { stopped = true; status('replaced'); return; }
+        status(stopped ? 'stopped' : 'offline');
         if (stopped) return;
         tries++;
-        setTimeout(open, Math.min(8000, 500 * tries));
+        retryTimer = setTimeout(open, Math.min(8000, 500 * tries));
       };
     }
+    // Hängende Verbindung (Handy-Standby, WLAN-Wechsel): Der Browser merkt das oft erst nach
+    // Minuten. Darum alte Verbindung fallen lassen und sofort neu verbinden.
+    function reopen() {
+      if (stopped) return;
+      const old = ws;
+      ws = null;
+      if (old) { try { old.close(); } catch (e) {} }
+      status('offline');
+      tries = 0;
+      open();
+    }
     open();
-    // Handy aus dem Standby: sofort neu verbinden statt auf den Timer zu warten
+    setInterval(() => { if (ws && ws.readyState === 1 && Date.now() - lastMsg > SILENT_MS) reopen(); }, 5000);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && ws && ws.readyState > 1 && !stopped) { tries = 0; open(); }
+      if (document.visibilityState !== 'visible' || stopped || !ws) return;
+      if (ws.readyState > 1) { tries = 0; open(); return; }
+      // Zurück aus dem Standby: kurz anklopfen; kommt keine Antwort, neu verbinden
+      if (ws.readyState === 1) {
+        const sent = Date.now();
+        try { ws.send(JSON.stringify({ op: 'ping' })); } catch (e) {}
+        setTimeout(() => { if (lastMsg < sent && ws && ws.readyState === 1) reopen(); }, 4000);
+      }
     });
     return {
       send(obj) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; } return false; },
       serverNow: () => Date.now() + offset,
-      stop() { stopped = true; try { ws.close(); } catch (e) {} },
+      stop() { stopped = true; clearTimeout(retryTimer); try { ws.close(); } catch (e) {} },
       retry() { stopped = false; tries = 0; open(); },
     };
+  };
+
+  // Hinweis, wenn dieselbe Person den Raum in einem anderen Tab oder auf einem anderen Gerät
+  // geöffnet hat. Diese Seite verbindet sich erst wieder, wenn man hier weitermachen will.
+  E.replaced = function (on, getConn) {
+    let n = E.$('#replaced');
+    if (!on) { if (n) n.remove(); return; }
+    if (n) return;
+    n = E.el('div.replaced', { id: 'replaced', role: 'alertdialog', 'aria-labelledby': 'replacedText' },
+      E.el('div.replaced-box',
+        E.el('p', { id: 'replacedText' }, 'Du bist in einem anderen Fenster oder auf einem anderen Gerät weiter dabei.'),
+        E.el('button.primary', { type: 'button', onclick: () => { n.remove(); getConn().retry(); } }, 'Hier weitermachen')));
+    document.body.append(n);
   };
 
   // ---------- Countdown ----------
