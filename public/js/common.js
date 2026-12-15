@@ -145,6 +145,7 @@
       else if (kind === 'tie') { tone(740, 0, 0.15, 'square', 0.1); tone(740, 0.2, 0.15, 'square', 0.1); tone(988, 0.4, 0.3, 'square', 0.1); }
       else if (kind === 'over') { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.3)); }
       else if (kind === 'tick') tone(1200, 0, 0.05, 'square', 0.05);
+      else if (kind === 'joker') { [587, 784, 659, 988].forEach((f, i) => tone(f, i * 0.07, 0.12, 'triangle', 0.18)); }
       else if (kind === 'turn') { tone(988, 0, 0.12, 'sine', 0.2); tone(1319, 0.12, 0.2, 'sine', 0.2); }
     },
   };

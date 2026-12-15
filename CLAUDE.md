@@ -12,6 +12,7 @@ Eigenes Spiel, nur das Prinzip ist von Quizshows mit Abwahl inspiriert. Keine Na
 - Reihenfolge **A B C A B C** (nie A A B B C C), gleich viele Fragen pro Spieler und Runde (Einstellung `perPlayer`).
 - Spieler antworten **mündlich**, es gibt kein Eingabefeld (Wunsch von Alexej, 14.12.2026). Alle sehen Frage, Zeit (Standard **20 s**) und wer dran ist. Der Host sieht die Lösung und markiert richtig/falsch, schon während die Zeit läuft oder danach (Sound bei beidem). Danach sehen alle das Ergebnis.
 - Am Rundenende stimmen alle Lebenden ab, wer die dümmste Antwort hatte (Handy zeigt dazu die Fragen jedes Spielers mit ✓/✗), **nicht für sich selbst**. Meiste Stimmen = ein Leben weg (Standard 3 Leben). **Gleichstand → Stichwahl** zwischen den Gleichplatzierten; bleibt es gleich, verlieren alle Gleichplatzierten ein Leben. 0 Leben = raus.
+- Joker „Frage tauschen“: einmal pro Spiel und Spieler (Handy, zweimal tippen, nur solange die Zeit läuft; Host kann ihn auch für den Spieler auslösen). Zurück zu „turn“, Host bekommt eine neue Zufallsfrage, die Zeit beginnt beim Stellen neu. Kein Zeit-Joker (Wunsch von Alexej, 15.12.2026).
 - Richtig/falsch zählt nur als Statistik, Leben gehen nur über die Abstimmung verloren.
 - Wer nach dem Start beitritt, schaut zu und spielt beim nächsten Spiel mit.
 - Fragen: **zufällig aus einem Pool** (JSON, `public/js/questions.js`), nur im Browser des Hosts gespeichert. Lösung/Notiz sieht nur der Host. Auch Jeopardy-Sets/-Pools lassen sich laden.
