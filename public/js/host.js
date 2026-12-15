@@ -172,9 +172,10 @@
     return el('div.stage-head', el('span.kicker', sub || ''), el('h1', text));
   }
 
+  // Der Host-Bildschirm (oft der Fernseher) tickt in den letzten 5 Sekunden für alle hörbar
   function timerNode() {
     const n = el('div.timer', { 'aria-label': 'Restzeit in Sekunden' });
-    stopTimer = E.countdown(n, s.deadline, conn);
+    stopTimer = E.countdown(n, s.deadline, conn, (left) => { if (left > 0 && left <= 5) E.sound.play('tick', left); });
     return n;
   }
 
@@ -331,9 +332,13 @@
 
   const tallyText = (t) => t.map(([id, n]) => `${name(id)} ${n}`).join(', ');
 
-  function tallyBars(tally) {
-    return el('ul.tally', tally.map(([id, n]) => el('li' + (s.result.losers.includes(id) ? '.loser' : ''),
-      el('span.who', name(id)), E.tally(n))));
+  function tallyBars(tally, breaking = false) {
+    const age = E.since(E.resultKey(s));
+    return el('ul.tally', tally.map(([id, n]) => {
+      const lost = s.result.losers.includes(id);
+      return el('li' + (lost ? '.loser' : ''),
+        el('span.who', name(id), lost && breaking ? E.heartBreak('lostheart', age) : null), E.tally(n));
+    }));
   }
 
   function resultText(r) {
@@ -349,17 +354,17 @@
     const r = s.result;
     return el('div.result',
       header(resultText(r), `Runde ${s.round}, Ergebnis${r.runoff ? ' nach Stichwahl' : ''}`),
-      tallyBars(r.tally),
+      tallyBars(r.tally, true),
       el('div.actions', btn(['Nächste Runde ', el('kbd', 'Leertaste')], () => act('nextRound'), 'primary.big', { 'aria-keyshortcuts': 'Space' })));
   }
 
   function over() {
     const r = s.result;
-    return el('div.over',
+    return E.resume(el('div.over',
       header(s.winner ? name(s.winner) + ' gewinnt!' : 'Keiner bleibt übrig', 'Spielende'),
       r ? el('p.hint', resultText(r)) : null,
       r && r.tally.length ? tallyBars(r.tally) : null,
-      el('div.actions', btn('Neues Spiel mit denselben Leuten', () => act('reset'), 'primary.big')));
+      el('div.actions', btn('Neues Spiel mit denselben Leuten', () => act('reset'), 'primary.big'))), E.since(E.resultKey(s)));
   }
 
   const VIEWS = { lobby, turn, answer, judge, reveal, vote, result, over };
@@ -376,6 +381,8 @@
       renderPlayers();
       return;
     }
+    // Zeit abgelaufen, bevor bewertet wurde: Gong (einmal pro Frage)
+    if (stage.dataset.phase === 'answer' && s.phase === 'judge' && stage.dataset.turn === `${s.round}:${s.turnNo}`) E.sound.play('timeup');
     stage.dataset.phase = s.phase;
     stage.dataset.turn = `${s.round}:${s.turnNo}`;
     stage.replaceChildren(VIEWS[s.phase]());

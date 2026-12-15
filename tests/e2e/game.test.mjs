@@ -104,7 +104,8 @@ test('ganze Runde: Fragen reihum, Bewertung mit Sound, Abstimmung, Leben weg', a
   await host.click('.host-votes button.vote:has-text("Ben")');
   await host.locator('.result h1', { hasText: 'Ben verliert ein Leben' }).waitFor();
   await players.Ben.locator('.result h1', { hasText: 'Du verlierst ein Leben' }).waitFor();
-  assert.equal(await players.Ben.locator('#me .life.broken').count(), 1);
+  // verlorenes Herz: zerbricht erst (Animation), danach Umriss
+  assert.equal(await players.Ben.locator('#me .life.broken, #me .life.breaking').count(), 1);
   assert.ok((await host.evaluate(() => E.sound.log)).includes('life'));
 
   // Nächste Runde beginnt wieder bei Anna
@@ -222,5 +223,122 @@ test('Bedienelemente markieren beim Klicken keinen Text, die Frage schon', async
   // Die Frage selbst darf man weiter markieren und kopieren
   await ps[0].locator('.question').click({ clickCount: 3 });
   assert.match(await sel(ps[0]), /Hauptstadt von Island/);
+  assert.deepEqual(problems, []);
+});
+
+test('Show-Effekte: Countdown tickt, Herz zerbricht, Konfetti für den Sieger', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  // 1 Leben, 1 Frage, 5 Sekunden: die Zeit ist sofort in den letzten 5 Sekunden
+  for (const [k, v] of [['lives', '1'], ['perPlayer', '1'], ['answerSec', '5']]) {
+    await host.fill(`input[data-key=${k}]`, v);
+    await host.locator(`input[data-key=${k}]`).dispatchEvent('change');
+  }
+  await host.locator('body').click({ position: { x: 5, y: 300 } });
+  const ps = {};
+  for (const n of ['Kai', 'Lea']) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    ps[n] = p;
+  }
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+
+  // Kai: Zeit läuft ab, ohne dass bewertet wird
+  await host.locator('.qinput').waitFor();
+  await host.fill('.qinput', 'Frage für Kai');
+  await host.click('text=Frage stellen');
+  await host.locator('.timer.urgent.beat').waitFor();
+  await ps.Kai.locator('.timer.urgent.beat').waitFor();
+  await host.locator('h1', { hasText: 'Zeit ist um' }).waitFor();
+  const hostSounds = await host.evaluate(() => E.sound.log.slice());
+  assert.ok(hostSounds.filter((x) => x === 'tick').length >= 3, 'Host tickt in den letzten Sekunden: ' + hostSounds);
+  assert.ok(hostSounds.includes('timeup'), 'Gong beim Host, wenn die Zeit um ist');
+  await ps.Kai.locator('.timer.over').waitFor();
+  assert.ok((await ps.Kai.evaluate(() => E.sound.log)).includes('timeup'), 'Gong bei dem, der dran war');
+  // Wer nicht dran ist, tickt auf dem Handy nicht mit (sonst klackert der ganze Raum)
+  assert.ok(!(await ps.Lea.evaluate(() => E.sound.log)).includes('tick'));
+  await host.click('button:has-text("Falsch")');
+  await host.locator('.reveal').waitFor();
+  await host.keyboard.press(' ');
+
+  await host.locator('.qinput').waitFor();
+  await host.fill('.qinput', 'Frage für Lea');
+  await host.click('text=Frage stellen');
+  await host.click('button:has-text("Richtig")');
+  await host.locator('.reveal').waitFor();
+  await host.keyboard.press(' ');
+
+  // Abstimmung: Kai fliegt raus, Lea gewinnt
+  await ps.Lea.click('button.vote:has-text("Kai")');
+  await ps.Kai.click('button.vote:has-text("Lea")');
+  await host.click('.host-votes button.vote:has-text("Kai")');
+  await host.locator('.over h1', { hasText: 'Lea gewinnt' }).waitFor();
+  await ps.Lea.locator('.over h1', { hasText: 'Du gewinnst' }).waitFor();
+  // Herz von Kai zerbricht in der Spielerliste und auf seinem Handy
+  await host.locator('#players .pl.out .life.breaking').waitFor();
+  await ps.Kai.locator('#me .life.breaking').waitFor();
+  // Konfetti auf allen Bildschirmen, das Canvas fängt keine Klicks ab und verschwindet wieder
+  for (const p of [host, ps.Lea, ps.Kai]) {
+    assert.ok((await p.evaluate(() => E.fx.log)).includes('confetti'));
+  }
+  const cv = host.locator('canvas.confetti');
+  await cv.waitFor();
+  assert.equal(await cv.evaluate((n) => getComputedStyle(n).pointerEvents), 'none');
+  // Probeklick prüft, dass der Knopf trotz Konfetti darüber klickbar ist
+  await host.click('button:has-text("Neues Spiel")', { trial: true });
+  await cv.waitFor({ state: 'detached', timeout: 8000 });
+  // nach dem Zerbrechen bleibt ein verlorenes Herz als Umriss (beim nächsten Neuzeichnen)
+  await ps.Lea.reload();
+  await host.locator('#players .pl.out .life.broken').waitFor();
+  assert.equal(await host.locator('#players .life.breaking').count(), 0);
+  assert.deepEqual(problems, []);
+});
+
+test('Ergebnis der Runde: Herz des Verlierers zerbricht, Neuzeichnen startet die Animation nicht neu', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  await host.fill('input[data-key=perPlayer]', '1');
+  await host.locator('input[data-key=perPlayer]').dispatchEvent('change');
+  await host.locator('body').click({ position: { x: 5, y: 300 } });
+  const ps = {};
+  for (const n of ['Mo', 'Nia', 'Ole']) {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    ps[n] = p;
+  }
+  await host.locator('button', { hasText: 'Spiel starten (3 Spieler)' }).click();
+  for (const n of ['Mo', 'Nia', 'Ole']) {
+    await host.locator('.qinput').waitFor();
+    await host.fill('.qinput', 'Frage für ' + n);
+    await host.click('text=Frage stellen');
+    await host.click('button:has-text("Richtig")');
+    await host.locator('.reveal').waitFor();
+    await host.keyboard.press(' ');
+  }
+  await ps.Mo.click('button.vote:has-text("Nia")');
+  await ps.Ole.click('button.vote:has-text("Nia")');
+  await ps.Nia.click('button.vote:has-text("Mo")');
+  await host.click('.host-votes button.vote:has-text("Nia")');
+  await host.locator('.result .tally li.loser .lostheart.breaking').waitFor();
+  await ps.Nia.locator('.bigheart .lostheart.big').waitFor();
+  assert.equal(await ps.Mo.locator('.bigheart').count(), 0, 'nur wer verliert, sieht das große Herz');
+  await ps.Mo.locator('.tally li.loser .lostheart').waitFor();
+  // Ein Spieler lädt neu (Host zeichnet alles neu): Animation läuft an der alten Stelle weiter
+  await host.waitForTimeout(600);
+  await ps.Ole.reload();
+  await host.locator('.pl:has-text("Ole") .dot').waitFor();
+  const delay = await host.locator('.result .lostheart').evaluate((n) => parseFloat(n.style.getPropertyValue('--fx-delay')));
+  assert.ok(delay <= -500, 'Animation setzt fort statt neu zu starten: ' + delay);
+  assert.ok((await host.evaluate(() => E.sound.log)).includes('life'));
   assert.deepEqual(problems, []);
 });
