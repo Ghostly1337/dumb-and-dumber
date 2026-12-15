@@ -38,7 +38,10 @@
     if (conn) conn.stop();
     conn = E.connect({
       hello: () => ({ op: 'join', room, key, name }),
-      onStatus: (st) => { $('#conn').textContent = st === 'offline' ? 'Verbindung weg …' : ''; },
+      onStatus: (st) => {
+        $('#conn').textContent = st === 'offline' ? 'Verbindung weg …' : '';
+        E.replaced(st === 'replaced', () => conn);
+      },
       onMessage(m) {
         if (m.t === 'hello') {
           me = m.id;
@@ -116,7 +119,7 @@
     const c = s.current;
     const mineNow = c.playerId === me;
     const k = `${s.round}:${s.turnNo}`;
-    if (mineNow && k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate) navigator.vibrate(150); }
+    if (mineNow && k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(150); }
     return el('div',
       head(mineNow ? 'Du bist dran!' : nameOf(c.playerId) + ' antwortet', `Runde ${s.round}`),
       el('p.question', c.question),
