@@ -148,6 +148,7 @@
       else if (kind === 'over') { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.3)); }
       else if (kind === 'tick') { const n = Math.max(0, 5 - (arg || 5)); tone(900 + n * 110, 0, 0.06, 'square', 0.06 + n * 0.015); }
       else if (kind === 'timeup') { tone(523, 0, 0.7, 'sine', 0.22); tone(392, 0.12, 0.8, 'sine', 0.18); }
+      else if (kind === 'joker') { [587, 784, 659, 988].forEach((f, i) => tone(f, i * 0.07, 0.12, 'triangle', 0.18)); }
       else if (kind === 'turn') { tone(988, 0, 0.12, 'sine', 0.2); tone(1319, 0.12, 0.2, 'sine', 0.2); }
     },
   };
