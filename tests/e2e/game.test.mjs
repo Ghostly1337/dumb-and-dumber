@@ -499,3 +499,52 @@ test('Wiederbeitritt: Neuladen, zweiter Tab und neues Gerät landen auf demselbe
   await ben2.locator('.stage-head h1', { hasText: 'Gleich bist du dran' }).waitFor();
   assert.deepEqual(problems, []);
 });
+
+test('Reaktionen: Zuschauer schickt Emojis, sie steigen beim Host auf; Host kann sie abschalten', async () => {
+  const host = await newPage();
+  await host.goto(base + '/host.html');
+  await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
+  const room = (await host.textContent('#room')).replace('Raum ', '').trim();
+  const join = async (n) => {
+    const p = await newPage({ width: 390, height: 800 });
+    await p.goto(`${base}/play.html?r=${room}`);
+    await p.fill('#name', n);
+    await p.click('#joinForm button[type=submit]');
+    await p.locator('#me .pname').filter({ hasText: n }).waitFor();
+    return p;
+  };
+  const jan = await join('Jan');
+  await join('Kim');
+  // in der Lobby: keine Leiste
+  assert.equal(await jan.locator('#reacts').isVisible(), false);
+  await host.locator('button', { hasText: 'Spiel starten (2 Spieler)' }).click();
+  await host.locator('.stage h1', { hasText: 'Jan ist dran' }).waitFor();
+  // Mitspieler bekommen keine Leiste, Zuschauer schon
+  assert.equal(await jan.locator('#reacts').isVisible(), false);
+  const zoe = await join('Zoe <b>');
+  await zoe.locator('#reacts button.react').first().waitFor();
+  assert.equal(await zoe.locator('#reacts button.react').count(), 6);
+  await zoe.click('#reacts button.react:has-text("😂")');
+  const fly = host.locator('.react-fly').first();
+  await fly.waitFor();
+  assert.equal(await fly.locator('.emo').textContent(), '😂');
+  assert.equal(await fly.locator('.by').textContent(), 'Zoe <b>', 'Name als Text, nicht als HTML');
+  assert.equal(await host.locator('.react-fly b').count(), 0);
+  // die Ebene fängt keine Klicks ab: Host kann weiter bedienen
+  assert.equal(await host.locator('#reactLayer').evaluate((n) => getComputedStyle(n).pointerEvents), 'none');
+  // Dauertippen kommt gebremst an (Handy fängt Doppeltippen ab, den Rest bremst der Server, siehe Unit-Test)
+  await zoe.waitForTimeout(400);
+  for (let i = 0; i < 20; i++) await zoe.click('#reacts button.react:has-text("🔥")', { delay: 0, force: true });
+  await host.waitForTimeout(400);
+  const n = await host.evaluate(() => E.fx.log.filter((x) => x === 'react').length);
+  assert.ok(n >= 2 && n <= 6, `gebremst angekommen: ${n}`);
+  // verschwindet wieder
+  await host.locator('.react-fly').first().waitFor({ state: 'detached', timeout: 8000 });
+  // Host schaltet ab: Leiste verschwindet auf dem Handy
+  await host.click('#reactToggle');
+  await host.locator('#reactToggle', { hasText: 'Reaktionen aus' }).waitFor();
+  await zoe.locator('#reacts').waitFor({ state: 'hidden' });
+  await host.click('#reactToggle');
+  await zoe.locator('#reacts').waitFor({ state: 'visible' });
+  assert.deepEqual(problems, []);
+});

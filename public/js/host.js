@@ -14,7 +14,10 @@
   let draft = null;      // Text im Fragenfeld (bleibt beim Neuzeichnen erhalten)
   let lastTurnKey = '';
 
-  $('#tools').append(E.muteButton());
+  // Reaktionen der Zuschauer an/aus (jederzeit, auch mitten im Spiel)
+  const reactBtn = el('button.ghost.react-toggle', { type: 'button', id: 'reactToggle', 'aria-pressed': 'true', title: 'Emojis von Zuschauern und Ausgeschiedenen auf diesem Bildschirm' }, 'Reaktionen an');
+  reactBtn.addEventListener('click', () => { if (s) act('reactions', { on: !s.settings.reactions }); });
+  $('#tools').append(reactBtn, E.muteButton());
 
   const conn = E.connect({
     hello: () => ({ op: 'host', room, token }),
@@ -31,6 +34,8 @@
         s = m.s;
         E.soundFor(s);
         render();
+      } else if (m.t === 'react') {
+        if (s && s.settings.reactions) E.reactFly(m.emoji, m.name);
       } else if (m.t === 'error') {
         toast(m.error);
       }
@@ -397,6 +402,8 @@
     stage.replaceChildren(VIEWS[s.phase]());
     renderPlayers();
     renderPool();
+    reactBtn.textContent = s.settings.reactions ? 'Reaktionen an' : 'Reaktionen aus';
+    reactBtn.setAttribute('aria-pressed', String(!!s.settings.reactions));
     const tools = $('#tools');
     if (s.phase !== 'lobby' && !$('#resetBtn')) {
       tools.prepend(btn('Spiel beenden', () => { if (confirmReset()) act('reset'); }, 'ghost', { id: 'resetBtn' }));

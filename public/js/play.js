@@ -60,6 +60,7 @@
             form.hidden = false;
             view.replaceChildren();
             $('#me').hidden = true;
+            $('#reacts').hidden = true;
             $('#joinError').textContent = m.error;
             E.store.set('room', null);
           } else toast(m.error);
@@ -217,6 +218,32 @@
     return E.resume(el('div.over', head(text, 'Spielende'), s.result ? el('p.hint', resultText(s.result)) : null), E.since(E.resultKey(s)));
   }
 
+  // Reaktionen: Wer zuschaut oder raus ist, schickt Emojis auf den Hauptbildschirm.
+  // Die Leiste bleibt stehen (wird nicht bei jedem Zustand neu gebaut), damit Tippen nie ins Leere geht.
+  const reacts = $('#reacts');
+  let reactKey = '';
+  let lastReact = 0;
+  function renderReacts() {
+    const p = mine();
+    const on = !!p && s.settings.reactions && s.phase !== 'lobby' && (p.spectator || p.out);
+    reacts.hidden = !on;
+    document.body.classList.toggle('has-reacts', on);
+    const key = (s.reactions || []).join('');
+    if (!on || key === reactKey) return;
+    reactKey = key;
+    reacts.replaceChildren(el('span.reacts-label', 'Reagieren'), ...s.reactions.map((emoji) => {
+      const b = el('button.react', { type: 'button', 'aria-label': 'Reaktion ' + emoji }, emoji);
+      b.addEventListener('click', () => {
+        const t = Date.now();
+        if (t - lastReact < 350) return; // Doppeltippen abfangen, der Server bremst den Rest
+        lastReact = t;
+        if (!conn.send({ op: 'react', emoji })) return;
+        b.classList.remove('sent'); void b.offsetWidth; b.classList.add('sent');
+      });
+      return b;
+    }));
+  }
+
   const VIEWS = { lobby, turn, answer, judge, reveal, vote, result, over };
 
   let lastPhase = '';
@@ -227,6 +254,7 @@
     if (lastPhase === 'answer' && s.phase === 'judge' && view.dataset.turn === turnKey && s.current.playerId === me) E.sound.play('timeup');
     lastPhase = s.phase;
     renderMe();
+    renderReacts();
     view.dataset.turn = turnKey;
     const nodes = [VIEWS[s.phase]()];
     if (!hostOnline) nodes.unshift(el('p.banner', 'Der Host ist gerade nicht verbunden.'));
