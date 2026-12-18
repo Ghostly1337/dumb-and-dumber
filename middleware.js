@@ -11,7 +11,7 @@ const LOGIN_API = '/api/login';
 const PUBLIC_PREFIXES = ['/css/', '/icons/', '/fonts/'];
 const LOGIN_CSP = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 // Ausgeliefert wird nur, was hier steht (Dateien aus public/). Alles andere antwortet mit 404.
-const ALLOWED_FILES = new Set(['/', '/index.html', '/host.html', '/play.html', '/fragen.html', LOGIN_PATH]);
+const ALLOWED_FILES = new Set(['/', '/index.html', '/host.html', '/play.html', '/editor.html', LOGIN_PATH]);
 const ALLOWED_PREFIXES = ['/css/', '/js/', '/vendor/', '/icons/', '/fonts/'];
 const ALLOWED_API = new Set(['/api/ws', '/api/csp-report', LOGIN_API]);
 

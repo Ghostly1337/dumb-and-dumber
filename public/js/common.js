@@ -306,6 +306,26 @@
     requestAnimationFrame(frame);
   };
 
+  // Reaktion auf dem Host-Bildschirm: das Emoji steigt vom unteren Rand auf, schwankt wie ein
+  // Kreidewölkchen und verblasst; darunter klein der Name in Handschrift. Nie mehr als 30 gleichzeitig.
+  const FLY_MS = 3600;
+  E.reactFly = function (emoji, name) {
+    E.fx.log.push('react');
+    let layer = document.getElementById('reactLayer');
+    if (!layer) { layer = E.el('div.react-layer', { id: 'reactLayer', 'aria-hidden': 'true' }); document.body.append(layer); }
+    while (layer.childElementCount >= 30) layer.firstElementChild.remove();
+    const n = E.el('div.react-fly', E.el('span.emo', emoji), name ? E.el('span.by', name) : null);
+    n.style.setProperty('--x', (6 + Math.random() * 82).toFixed(1) + '%');
+    n.style.setProperty('--sway', ((Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 26)).toFixed(0) + 'px');
+    n.style.setProperty('--tilt', ((Math.random() - 0.5) * 24).toFixed(0) + 'deg');
+    n.style.setProperty('--rise', (calm() ? 0 : 55 + Math.random() * 25).toFixed(0) + 'vh');
+    n.style.setProperty('--dur', (FLY_MS * (0.85 + Math.random() * 0.3)).toFixed(0) + 'ms');
+    layer.append(n);
+    n.addEventListener('animationend', () => n.remove());
+    setTimeout(() => n.remove(), FLY_MS * 1.3 + 200); // falls die Animation nicht läuft
+    return n;
+  };
+
   // ---------- Anzeige ----------
   // Leben als Herzen: volle und verlorene (Umriss, durchgestrichen)
   const HEART = 'M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.6 4.5c2.2 0 3.7 1.3 5.4 3.3 1.7-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.8 4.2 7.2C19.5 16.4 12 21 12 21z';

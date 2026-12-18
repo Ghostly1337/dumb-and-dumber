@@ -1,4 +1,4 @@
-// Browser-Test: Fragen-Editor (/fragen.html) mit Import, Dubletten, Bearbeiten, Löschen, Export.
+// Browser-Test: Fragen-Editor (/editor.html) mit Import, Dubletten, Bearbeiten, Löschen, Export.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -30,15 +30,15 @@ async function login(viewport = { width: 1280, height: 900 }) {
 const pool = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('dd.pool') || '[]'));
 
 test('Editor nur mit Login erreichbar', async () => {
-  assert.ok(pathAllowed('/fragen.html'));
+  assert.ok(pathAllowed('/editor.html'));
   assert.ok(pathAllowed('/js/editor.js'));
-  const r = await fetch(base + '/fragen.html', { redirect: 'manual' });
+  const r = await fetch(base + '/editor.html', { redirect: 'manual' });
   assert.ok(!(await r.text()).includes('editor.js'), 'ohne Cookie nur die Login-Seite');
 });
 
 test('Fragen-Editor: Import mit Dubletten, bearbeiten, löschen, exportieren, Spiel übernimmt Änderungen', async () => {
   const page = await login();
-  await page.goto(base + '/fragen.html');
+  await page.goto(base + '/editor.html');
   await page.locator('#summary', { hasText: 'Noch keine Fragen' }).waitFor();
 
   // 1. Import per Datei (Format wie von Claude erzeugt)
