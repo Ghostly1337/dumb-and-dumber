@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1b2420">
+  <title>Dumb and Dumber – Fragen</title>
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="editor">
+  <header class="bar">
+    <a class="logo small" href="/">Dumb <span>and</span> Dumber</a>
+    <span class="spacer"></span>
+    <a class="bar-link" href="/host.html">Zum Spiel</a>
+  </header>
+  <main class="ed">
+    <div class="ed-head">
+      <h1>Fragen</h1>
+      <p class="hint" id="summary" aria-live="polite"></p>
+    </div>
+
+    <div class="row ed-tools">
+      <button type="button" class="primary" id="add">Neue Frage</button>
+      <label class="file">JSON importieren <input type="file" id="file" accept=".json,.txt,application/json,text/plain" multiple></label>
+      <button type="button" id="pasteToggle" aria-expanded="false" aria-controls="paste">Einfügen</button>
+      <button type="button" id="export">Exportieren</button>
+    </div>
+
+    <section class="ed-paste stack" id="paste" hidden>
+      <p class="hint">JSON von Claude hier einfügen (oder eine Frage pro Zeile, Lösung mit <code>|</code> dahinter). Danach siehst du, was neu ist und was es schon gibt.</p>
+      <textarea id="pasteText" rows="6" spellcheck="false" aria-label="Fragen einfügen"></textarea>
+      <div class="row">
+        <button type="button" class="primary" id="pasteCheck">Prüfen</button>
+        <button type="button" class="ghost" id="pasteCancel">Abbrechen</button>
+      </div>
+    </section>
+
+    <section class="ed-import stack" id="review" hidden aria-live="polite"></section>
+
+    <div class="row ed-filter">
+      <input type="search" id="search" placeholder="Frage, Lösung oder Notiz suchen" aria-label="Fragen durchsuchen" autocomplete="off">
+      <div class="seg" role="group" aria-label="Welche Fragen zeigen">
+        <button type="button" data-filter="all" aria-pressed="true">Alle</button>
+        <button type="button" data-filter="open" aria-pressed="false">Offen</button>
+        <button type="button" data-filter="used" aria-pressed="false">Gestellt</button>
+        <button type="button" data-filter="dupes" aria-pressed="false">Doppelt</button>
+      </div>
+    </div>
+
+    <ol class="elist" id="list"></ol>
+    <button type="button" class="ghost" id="more" hidden>Mehr zeigen</button>
+
+    <div class="row ed-foot">
+      <button type="button" class="ghost" id="resetUsed">Alle wieder auf offen setzen</button>
+      <button type="button" class="ghost danger" id="clear">Liste leeren</button>
+    </div>
+    <p class="hint">Die Fragen bleiben nur in diesem Browser, genau wie in der Fragenliste beim Spiel leiten. Jede Änderung ist sofort gespeichert. „Exportieren“ lädt alles als JSON herunter, gut als Sicherung oder für ein anderes Gerät.</p>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/questions.js"></script>
+  <script src="/js/editor.js"></script>
+</body>
+</html>
