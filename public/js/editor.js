@@ -29,7 +29,7 @@
   function toast(text, action) {
     let t = $('#toast');
     if (!t) { t = el('div.toast', { id: 'toast', role: 'status' }); document.body.append(t); }
-    t.replaceChildren(el('span', text), action ? el('button.toast-action', { type: 'button', onclick: () => { t.hidden = true; action.run(); } }, action.label) : null);
+    t.replaceChildren(...[el('span', text), action ? el('button.toast-action', { type: 'button', onclick: () => { t.hidden = true; action.run(); } }, action.label) : null].filter(Boolean));
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.hidden = true; }, action ? 7000 : 3500);
@@ -191,7 +191,7 @@
     const room = Q.MAX - list.filter((x) => x.q.trim()).length;
     const n = (k) => `${k} ${k === 1 ? 'Frage' : 'Fragen'}`;
     box.hidden = false;
-    box.replaceChildren(
+    box.replaceChildren(...[
       el('h2', `Import aus ${source}`),
       el('p', `${n(incoming.length)} gefunden: ${fresh.length} neu, ${same.length} schon vorhanden, ${near.length} ähnlich.`),
       pairList('Ähnlich zu vorhandenen, bitte kurz ansehen', near, true),
@@ -201,7 +201,8 @@
         el('button.primary', { type: 'button', disabled: !fresh.length, onclick: () => apply(fresh) }, `${n(fresh.length)} hinzufügen`),
         near.length ? el('button', { type: 'button', onclick: () => apply(fresh.concat(near.map((h) => h.item))) }, `Mit ähnlichen (${fresh.length + near.length})`) : null,
         el('button', { type: 'button', onclick: () => replaceAll(incoming) }, `Liste ersetzen (${incoming.length})`),
-        el('button.ghost', { type: 'button', onclick: () => { pending = null; renderReview(); } }, 'Abbrechen')));
+        el('button.ghost', { type: 'button', onclick: () => { pending = null; renderReview(); } }, 'Abbrechen')),
+    ].filter(Boolean));
   }
 
   function apply(items) {

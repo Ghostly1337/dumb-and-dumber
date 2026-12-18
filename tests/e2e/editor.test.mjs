@@ -68,9 +68,11 @@ test('Fragen-Editor: Import mit Dubletten, bearbeiten, löschen, exportieren, Sp
   await page.click('#pasteCheck');
   await page.locator('#review', { hasText: '1 neu, 1 schon vorhanden, 1 ähnlich' }).waitFor();
   await page.locator('#review details[open]', { hasText: 'Wie viele Beine hat so eine Spinne' }).waitFor();
+  assert.ok(!(await page.textContent('#review')).includes('null'), 'keine leeren Platzhalter als Text');
   await page.click('#review button:has-text("1 Frage hinzufügen")');
   await page.locator('#summary', { hasText: '4 Fragen · 4 offen' }).waitFor();
   assert.equal(await page.locator('#review').isHidden(), true);
+  assert.equal(await page.textContent('#toast'), '1 Frage hinzugefügt.');
 
   // 3. Mit ähnlichen übernehmen: Dublette wird markiert und ist im Filter „Doppelt“
   await page.click('#pasteToggle');
@@ -85,6 +87,7 @@ test('Fragen-Editor: Import mit Dubletten, bearbeiten, löschen, exportieren, Sp
   // 4. Dublette löschen, rückgängig, wieder löschen
   await page.click('.eitem.dupe button:has-text("Löschen")');
   await page.locator('#summary', { hasText: '4 Fragen · 4 offen' }).waitFor();
+  assert.ok(!(await page.textContent('#toast')).includes('null'));
   await page.click('#toast button:has-text("Rückgängig")');
   await page.locator('#summary', { hasText: '5 Fragen' }).waitFor();
   await page.click('.eitem.dupe button:has-text("Löschen")');

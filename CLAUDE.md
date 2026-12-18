@@ -15,7 +15,7 @@ Eigenes Spiel, nur das Prinzip ist von Quizshows mit Abwahl inspiriert. Keine Na
 - Joker „Frage tauschen“: einmal pro Spiel und Spieler (Handy, zweimal tippen, nur solange die Zeit läuft; Host kann ihn auch für den Spieler auslösen). Zurück zu „turn“, Host bekommt eine neue Zufallsfrage, die Zeit beginnt beim Stellen neu. Kein Zeit-Joker (Wunsch von Alexej, 15.12.2026).
 - Richtig/falsch zählt nur als Statistik, Leben gehen nur über die Abstimmung verloren.
 - Wer nach dem Start beitritt, schaut zu und spielt beim nächsten Spiel mit. Zuschauer und Ausgeschiedene sehen alles (auch die Abstimmung mit den Fragen), stimmen aber **nicht** mit ab (Wunsch von Alexej, 15.12.2026).
-- Fragen: **zufällig aus einem Pool** (JSON, `public/js/questions.js`), nur im Browser des Hosts gespeichert. Lösung/Notiz sieht nur der Host. Auch Jeopardy-Sets/-Pools lassen sich laden.
+- Fragen: **zufällig aus einem Pool** (JSON, `public/js/questions.js`), nur im Browser des Hosts gespeichert. Bearbeiten im Fragen-Editor `/editor.html` (`public/js/editor.js`, Import mit Dubletten-Prüfung, Export im selben JSON-Format, das Claude für neue Fragen liefert). Seiten-/Dateinamen dürfen nicht „fragen“ enthalten (Test „keine Fragen-Dateien im Repo“). Lösung/Notiz sieht nur der Host. Auch Jeopardy-Sets/-Pools lassen sich laden.
 
 ## Technik
 - Node 22, nur `ws` als Laufzeitpaket. `server.mjs` liefert `public/` aus, Passwort-Sperre in `middleware.js` (+ `lib/login-core.mjs`, `lib/session.mjs`), Spiel über WebSocket `/api/ws` (`lib/hub.mjs`).
