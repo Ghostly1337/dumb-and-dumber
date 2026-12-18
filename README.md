@@ -17,6 +17,8 @@ Privates Quizspiel für Spieleabende: Der Host stellt reihum Fragen, wer dran is
 ```
 Auch möglich: eine Frage pro Zeile (`Frage | Lösung`) oder ein Jeopardy-Set/-Pool. Der Pool bleibt im Browser des Hosts, die Lösung sieht nur der Host. **Fragen nie ins Repo committen.**
 
+Fragen-Editor unter `/editor.html` (Link in der Fragenliste beim Spiel leiten): Fragen ansehen, korrigieren, löschen, JSON importieren (zeigt vorher, was neu, schon vorhanden oder ähnlich ist) und als JSON exportieren. Doppelte Fragen werden markiert. Änderungen erscheinen sofort in einem offenen Host-Tab.
+
 ## Lokal starten
 ```
 npm ci

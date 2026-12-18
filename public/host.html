@@ -31,6 +31,7 @@
             <label class="file">Datei laden <input type="file" id="qfile" accept=".txt,.json,application/json,text/plain"></label>
             <button type="button" id="qeditToggle" aria-expanded="false" aria-controls="qedit">Eintippen</button>
           </div>
+          <a class="qeditor-link" href="/editor.html" target="_blank" rel="noopener">Fragen-Editor öffnen: ansehen, korrigieren, JSON importieren</a>
           <div class="qedit stack" id="qedit" hidden>
             <p class="hint">Eine Frage pro Zeile, die Lösung für dich mit <code>|</code> dahinter, z.&nbsp;B. <code>Hauptstadt von Kanada? | Ottawa</code>. „Übernehmen“ ersetzt die Liste, schon gestellte Fragen bleiben markiert.</p>
             <textarea id="qtext" rows="8" spellcheck="false" aria-label="Fragen eintippen"></textarea>

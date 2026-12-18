@@ -137,6 +137,15 @@
   $('#qreset').addEventListener('click', () => { pool.forEach((x) => { x.used = false; }); E.questions.save(pool); poolInfo(); });
   setEditor(!pool.length);
   poolInfo();
+  // Fragen-Editor in einem anderen Tab hat die Liste geändert: übernehmen, gewählte Frage behalten
+  window.addEventListener('storage', (e) => {
+    if (e.key !== 'dd.pool') return;
+    pool = E.questions.load();
+    if (pick >= 0) pick = pool.findIndex((x) => x.q === draft);
+    if (!$('#qedit').hidden) return poolInfo();
+    setEditor(!pool.length);
+    poolInfo();
+  });
 
   function nextPick() {
     pick = E.questions.pickRandom(pool, pick);
