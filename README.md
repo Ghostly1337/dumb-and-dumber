@@ -9,6 +9,9 @@ Privates Quizspiel für Spieleabende: Der Host stellt reihum Fragen, wer dran is
 4. Nach der Runde stimmen alle ab (nicht für sich selbst). Gleichstand → Stichwahl.
 5. Leertaste = weiter.
 
+### Modus „Alle gleichzeitig, Antwort tippen“
+In der Lobby unter „Spielmodus“ wählbar. Statt reihum bekommen alle Lebenden dieselbe Frage und tippen ihre Antwort aufs Handy (eine Antwort, danach fest). „Fragen pro Runde“ ist dann die Zahl der Fragen für alle. Sind alle fertig oder ist die Zeit um, sieht der Host alle Antworten und markiert jede richtig oder falsch (Antworten wie die Lösung sind markiert, ein Klick macht sie richtig; leere sind schon falsch). „Auflösen“ zeigt allen alle Antworten. Abstimmung und Leben wie gewohnt, die Abstimmungsliste zeigt die getippten Antworten. Kein Joker in diesem Modus.
+
 ## Fragenpool
 ```json
 { "title": "Abend 1", "questions": [
