@@ -122,3 +122,35 @@ test('ping vor der Anmeldung beendet die Verbindung nicht', async () => {
   assert.equal(s.out.at(-1).t, 'pong');
   assert.equal(s.closed, null);
 });
+
+test('neuer Raumcode: alter Raum zu, Spieler fliegen raus, Einstellungen bleiben', async () => {
+  const hub = createHub();
+  const host = await connect(hub, { op: 'host', token: 'h'.repeat(30) });
+  const room = hello(host).room;
+  await hub.message(host, JSON.stringify({ op: 'settings', settings: { lives: 5 } }));
+  const anna = await connect(hub, { op: 'join', room, key: 'a'.repeat(30), name: 'Anna' });
+  await hub.message(host, JSON.stringify({ op: 'newRoom' }));
+  const hellos = host.out.filter((m) => m.t === 'hello');
+  const neu = hellos[hellos.length - 1].room;
+  assert.notEqual(neu, room);
+  assert.equal(anna.closed, 4000);
+  assert.equal(hub._rooms.has(room), false);
+  const s = lastState(host);
+  assert.equal(s.players.length, 0);
+  assert.equal(s.settings.lives, 5);
+  // alter Code geht nicht mehr, neuer schon; Host kommt nach Neuladen in den neuen Raum
+  const late = await connect(hub, { op: 'join', room, key: 'c'.repeat(30), name: 'Cem' });
+  assert.equal(late.closed, 4000);
+  const ben = await connect(hub, { op: 'join', room: neu, key: 'b'.repeat(30), name: 'Ben' });
+  assert.equal(hello(ben).room, neu);
+  await hub.closed(host);
+  const again = await connect(hub, { op: 'host', room: neu, token: 'h'.repeat(30) });
+  assert.equal(hello(again).room, neu);
+});
+
+test('neuer Raumcode geht nicht während des Spiels', async () => {
+  const { hub, host, room } = await setup();
+  await hub.message(host, JSON.stringify({ op: 'newRoom' }));
+  assert.equal(host.out.filter((m) => m.t === 'hello').length, 1);
+  assert.ok(hub._rooms.has(room));
+});
