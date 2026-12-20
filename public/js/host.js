@@ -242,7 +242,8 @@
       el('div.join-box', qr, el('div',
         el('p.hint', 'Raumcode'),
         el('p.bigcode', { 'aria-label': 'Raumcode ' + room.split('').join(' ') }, room.split('').map((c) => el('span', c))),
-        el('p', 'QR-Code scannen oder ', el('span.big-link', location.host), ' öffnen und den Code eintippen.'))),
+        el('p', 'QR-Code scannen oder ', el('span.big-link', location.host), ' öffnen und den Code eintippen.'),
+        btn('Neuer Raumcode', () => { if (confirmNewRoom(n)) act('newRoom'); }, 'ghost', { id: 'newRoomBtn' }))),
       el('div.actions', btn(n < 2 ? 'Warte auf mindestens 2 Spieler' : `Spiel starten (${n} Spieler)`, () => act('start'), 'primary.big', { disabled: n < 2 })),
       form);
   }
@@ -417,6 +418,15 @@
     if (s.phase !== 'lobby' && !$('#resetBtn')) {
       tools.prepend(btn('Spiel beenden', () => { if (confirmReset()) act('reset'); }, 'ghost', { id: 'resetBtn' }));
     } else if (s.phase === 'lobby' && $('#resetBtn')) $('#resetBtn').remove();
+  }
+  // Neuer Code: wer schon drin ist, fliegt raus. Dann zweimal klicken.
+  let newRoomArmed = false;
+  function confirmNewRoom(n) {
+    if (!n || newRoomArmed) { newRoomArmed = false; return true; }
+    newRoomArmed = true;
+    toast(`Nochmal klicken: ${n === 1 ? 'Der Spieler muss' : `Alle ${n} Spieler müssen`} dann mit dem neuen Code neu beitreten.`);
+    setTimeout(() => { newRoomArmed = false; }, 4000);
+    return false;
   }
   let resetArmed = false;
   function confirmReset() {
