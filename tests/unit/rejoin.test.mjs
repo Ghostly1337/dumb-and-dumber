@@ -148,9 +148,14 @@ test('neuer Raumcode: alter Raum zu, Spieler fliegen raus, Einstellungen bleiben
   assert.equal(hello(again).room, neu);
 });
 
-test('neuer Raumcode geht nicht während des Spiels', async () => {
-  const { hub, host, room } = await setup();
+test('neuer Raumcode geht auch mitten im Spiel und hebt Sperren auf', async () => {
+  const { hub, host, room, anna } = await setup();
   await hub.message(host, JSON.stringify({ op: 'newRoom' }));
-  assert.equal(host.out.filter((m) => m.t === 'hello').length, 1);
-  assert.ok(hub._rooms.has(room));
+  const hellos = host.out.filter((m) => m.t === 'hello');
+  const neu = hellos[hellos.length - 1].room;
+  assert.notEqual(neu, room);
+  assert.equal(anna.closed, 4000);
+  assert.equal(lastState(host).phase, 'lobby');
+  const again = await connect(hub, { op: 'join', room: neu, key: 'a'.repeat(30), name: 'Anna' });
+  assert.equal(hello(again).room, neu);
 });

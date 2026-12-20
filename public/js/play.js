@@ -93,6 +93,17 @@
       p.out && !p.spectator ? el('span.tag.danger', 'raus') : null].filter(Boolean));
   }
 
+  // Leben aller anderen Mitspieler (ab Spielstart), wer dran ist, ist gelb markiert
+  function renderOthers() {
+    const box = $('#others');
+    const list = s.phase === 'lobby' ? [] : s.players.filter((x) => !x.spectator && x.id !== me);
+    box.hidden = !list.length;
+    if (!list.length) return box.replaceChildren();
+    const turn = ['turn', 'answer', 'judge', 'reveal'].includes(s.phase) ? s.turnPlayer : null;
+    box.replaceChildren(el('h2', 'Mitspieler'), el('ul.plist', list.map((x) => el('li.pl' + (x.out ? '.out' : '') + (x.id === turn ? '.active' : ''),
+      el('span.pname', x.name), E.lives(x, s.settings.lives), x.out ? el('span.tag.danger', 'raus') : null))));
+  }
+
   function timerNode() {
     const n = el('div.timer');
     stopTimer = E.countdown(n, s.deadline, conn, (left) => { if (left > 0 && left <= 5 && s.phase === 'answer' && s.current.playerId === me) E.sound.play('tick', left); });
@@ -165,17 +176,17 @@
 
   function vote() {
     const p = mine();
-    const canVote = p && !p.out && !p.spectator;
+    const canVote = p && !p.spectator;
     const candidates = s.players.filter((x) => !x.out && !x.spectator && x.id !== me && (!s.runoff || s.runoff.includes(x.id)));
     const title = s.runoff ? 'Stichwahl!' : 'Wer hatte die dümmste Antwort?';
     const sub = s.runoff ? 'Gleichstand: nur noch zwischen ' + s.runoff.map(nameOf).join(' und ') : 'Abstimmung';
     const questionsOf = (id) => s.history.filter((h) => h.playerId === id);
-    // Ausgeschiedene und Zuschauer sehen dieselbe Liste, aber ohne Knöpfe: zugucken ja, abstimmen nein
+    // Zuschauer sehen dieselbe Liste, aber ohne Knöpfe; Ausgeschiedene stimmen weiter mit
     if (!canVote) {
       return el('div',
         head(title, sub),
         timerNode(),
-        el('p.hint.watching', p && p.out && !p.spectator ? 'Du bist raus und stimmst nicht mehr mit ab. Du kannst aber zuschauen.' : 'Du schaust zu und stimmst nicht mit ab.'),
+        el('p.hint.watching', 'Du schaust zu und stimmst nicht mit ab.'),
         el('ul.vote-list', candidates.map((x) => el('li', el('div.vote.watch', el('span.who', x.name), E.qlog(questionsOf(x.id)))))),
         el('p.hint', `${s.voters} von ${s.voterCount} haben abgestimmt`));
     }
@@ -186,6 +197,7 @@
         el('button.vote' + (s.myVote === x.id ? '.chosen' : ''), { type: 'button', 'aria-pressed': String(s.myVote === x.id), onclick: () => conn.send({ op: 'vote', target: x.id }) },
           el('span.who', x.name),
           E.qlog(questionsOf(x.id)))))),
+      p.out ? el('p.hint', 'Du bist raus, stimmst aber weiter mit ab.') : null,
       el('p.hint', s.myVote ? 'Du kannst deine Stimme noch ändern.' : 'Tippe auf die Person mit der dümmsten Antwort.'),
       el('p.hint', `${s.voters} von ${s.voterCount} haben abgestimmt`));
   }
@@ -254,6 +266,7 @@
     if (lastPhase === 'answer' && s.phase === 'judge' && view.dataset.turn === turnKey && s.current.playerId === me) E.sound.play('timeup');
     lastPhase = s.phase;
     renderMe();
+    renderOthers();
     renderReacts();
     view.dataset.turn = turnKey;
     const nodes = [VIEWS[s.phase]()];

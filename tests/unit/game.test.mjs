@@ -198,7 +198,7 @@ test('0 Leben = raus, letzter Übriger gewinnt', () => {
   assert.equal(play(g), 'A');
   assert.equal(play(g), 'B');
   g.playerAction('A', { op: 'vote', target: 'B' });
-  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).error);
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'C' }).error); // raus: stimmt mit, aber nicht für Ausgeschiedene
   g.playerAction('B', { op: 'vote', target: 'A' });
   g.hostAction({ op: 'closeVote' });
   // Gleichstand A/B → Stichwahl, wieder gleich → beide raus → keiner übrig
@@ -236,7 +236,7 @@ test('wer nach dem Start kommt, schaut zu; neues Spiel nimmt ihn mit', () => {
   assert.ok(!view(g).players.find((p) => p.id === 'Z').spectator);
 });
 
-test('Zuschauer und Ausgeschiedene sehen die Abstimmung, stimmen aber nicht mit', () => {
+test('Zuschauer sehen die Abstimmung, stimmen aber nicht mit; Ausgeschiedene stimmen weiter mit', () => {
   const { g } = setup(['A', 'B', 'C'], { lives: 1, perPlayer: 1 });
   g.hostAction({ op: 'start' });
   g.join('Z', 'Zuspät');
@@ -264,13 +264,20 @@ test('Zuschauer und Ausgeschiedene sehen die Abstimmung, stimmen aber nicht mit'
   assert.equal(v.phase, 'result');
   assert.ok(v.players.find((p) => p.id === 'C').out);
   assert.ok(!v.result.tally.some(([id]) => id === 'Z'));
-  // Runde 2: C ist raus, schaut weiter zu, darf aber nicht mehr stimmen
+  // Runde 2: C ist raus, stimmt aber weiter mit (nicht für sich, nicht für Ausgeschiedene); Zuschauer nicht
   g.hostAction({ op: 'nextRound' });
   play(g); play(g);
   assert.equal(view(g, 'C').phase, 'vote');
-  assert.ok(g.playerAction('C', { op: 'vote', target: 'A' }).error);
+  assert.equal(view(g).voterCount, 4); // A, B, C (raus) + Host
   assert.ok(g.playerAction('Z', { op: 'vote', target: 'A' }).error);
-  assert.equal(view(g).voters, 0);
+  assert.ok(g.playerAction('C', { op: 'vote', target: 'C' }).error);
+  assert.ok(!g.playerAction('C', { op: 'vote', target: 'A' }).error);
+  assert.equal(view(g).voters, 1);
+  // Ausgeschiedene, die offline gehen, halten die Abstimmung nicht auf
+  g.playerAction('A', { op: 'vote', target: 'B' });
+  g.playerAction('B', { op: 'vote', target: 'A' });
+  g.setOnline('C', false);
+  assert.equal(view(g).phase, 'vote'); // Host fehlt noch
   assert.equal(view(g).voterCount, 3);
 });
 

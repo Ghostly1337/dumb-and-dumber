@@ -426,6 +426,8 @@ button.qtake:hover { background: var(--tafel-2); }
 .player .hint { font-size: .95rem; }
 .player .stage-head + .hint { margin-top: -.3rem; }
 
+.others { padding-top: .4rem; }
+.others h2 { font-size: 1rem; font-weight: 700; color: var(--grau); margin: 0 0 .5rem; }
 .chips { list-style: none; padding: 0; margin: .6rem 0 0; display: flex; flex-wrap: wrap; gap: .45rem; }
 .chips li { border: 1px solid var(--rand); border-radius: 999px; padding: .2rem .85rem; font-weight: 600; }
 .chips li.me { border-color: var(--gelb); color: var(--gelb); }
