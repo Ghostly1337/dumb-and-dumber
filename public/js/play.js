@@ -21,19 +21,81 @@
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    room = $('#code').value.toUpperCase().replace(/[^A-Z]/g, '');
+    room = codeValue();
     name = $('#name').value.trim();
     if (room.length !== 4 || !name) return;
     E.sound.unlock();
     start();
   });
 
+  // ---------- Namensliste vom Host ----------
+  // Hat der Host Namen vorgegeben, zeigt das Handy statt des Namensfelds Knöpfe zum Auswählen.
+  // Vor dem Beitritt fragt es die Liste mit einer kurzen eigenen Verbindung ab ({ op: 'names' }).
+  const codeValue = () => $('#code').value.toUpperCase().replace(/[^A-Z]/g, '');
+  let pickFor = '';      // Raumcode, zu dem die angezeigte Liste gehört
+  let peekTimer = null;
+
+  function showPicker(list, code) {
+    const on = Array.isArray(list) && list.length > 0;
+    pickFor = on ? code : '';
+    $('#nameRow').hidden = on;
+    $('#name').required = !on;
+    $('#joinBtn').hidden = on;
+    $('#pickBox').hidden = !on;
+    $('#pickList').replaceChildren(...(on ? list : []).map((x) => el('button.pick' + (x.free ? '' : '.taken'), {
+      type: 'button',
+      disabled: !x.free,
+      onclick: () => {
+        room = code;
+        name = x.name;
+        E.sound.unlock();
+        start();
+      },
+    }, x.name, x.free ? null : el('span.pick-note', 'ist schon drin'))));
+  }
+
+  function peek(code) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; clearTimeout(t); try { ws.close(); } catch (e) {} resolve(v); };
+      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws');
+      const t = setTimeout(() => finish(null), 5000);
+      ws.onopen = () => ws.send(JSON.stringify({ op: 'names', room: code }));
+      ws.onmessage = (ev) => {
+        let m;
+        try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.t === 'names') finish(m);
+      };
+      ws.onerror = () => finish(null);
+      ws.onclose = () => finish(null);
+    });
+  }
+
+  // Liste holen, solange das Beitrittsformular offen ist; alle paar Sekunden auffrischen,
+  // damit gerade belegte Namen ausgegraut werden
+  async function refreshPicker() {
+    clearTimeout(peekTimer);
+    const code = codeValue();
+    if (form.hidden || code.length !== 4) { showPicker(null, ''); return; }
+    const m = await peek(code);
+    if (form.hidden || codeValue() !== code) return;
+    if (m) showPicker(m.names, code);
+    peekTimer = setTimeout(refreshPicker, 5000);
+  }
+  $('#code').addEventListener('input', () => { if (codeValue() !== pickFor) refreshPicker(); });
+
   // Schon in diesem Raum gewesen (z. B. Seite neu geladen): direkt wieder verbinden
   if (room && name && E.store.get('room') === room) start();
-  else form.hidden = false;
+  else showForm();
+
+  function showForm() {
+    form.hidden = false;
+    refreshPicker();
+  }
 
   function start() {
     form.hidden = true;
+    clearTimeout(peekTimer);
     $('#joinError').textContent = '';
     if (conn) conn.stop();
     conn = E.connect({
@@ -57,16 +119,30 @@
           if (s) render();
         } else if (m.t === 'error') {
           if (m.fatal) {
-            form.hidden = false;
-            view.replaceChildren();
-            $('#me').hidden = true;
-            $('#reacts').hidden = true;
-            $('#joinError').textContent = m.error;
+            backToForm(m.error, m.names);
             E.store.set('room', null);
           } else toast(m.error);
+        } else if (m.t === 'left') {
+          conn.stop();
+          E.store.set('room', null);
+          E.store.set('name', null);
+          backToForm('', m.names);
         }
       },
     });
+  }
+
+  // Zurück zum Beitrittsformular (Fehler oder Name freigegeben), mit Namensliste, falls es eine gibt
+  function backToForm(error, names) {
+    form.hidden = false;
+    view.replaceChildren();
+    $('#me').hidden = true;
+    $('#reacts').hidden = true;
+    $('#others').hidden = true;
+    $('#code').value = room;
+    $('#joinError').textContent = error || '';
+    if (names && names.length) showPicker(names, room);
+    refreshPicker();
   }
 
   let toastTimer = null;
@@ -117,7 +193,9 @@
     return el('div',
       head(p && p.spectator ? 'Das Spiel läuft schon' : 'Du bist drin!', 'Raum ' + room),
       el('p.hint', p && p.spectator ? 'Du schaust diese Runde zu und spielst beim nächsten Spiel mit.' : 'Warte, bis der Host startet.'),
-      el('ul.chips', s.players.filter((x) => !x.spectator).map((x) => el('li' + (x.id === me ? '.me' : ''), x.name))));
+      el('ul.chips', s.players.filter((x) => !x.spectator).map((x) => el('li' + (x.id === me ? '.me' : ''), x.name))),
+      // Namensliste vom Host: Wer sich verwählt hat, gibt den Namen frei und wählt neu
+      s.roster && p ? el('p.actions', el('button.ghost', { type: 'button', id: 'leaveBtn', onclick: () => conn.send({ op: 'leave' }) }, 'Falscher Name? Neu wählen')) : null);
   }
 
   // ---------- Modus „Alle tippen“ ----------

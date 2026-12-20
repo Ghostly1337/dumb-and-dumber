@@ -20,8 +20,13 @@
     <form class="stack" id="joinForm" hidden>
       <div class="stage-head"><h1>Mitspielen</h1></div>
       <label>Raumcode <input class="code-input" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{4}" placeholder="ABCD"></label>
-      <label>Dein Name <input id="name" maxlength="20" autocomplete="nickname" required></label>
-      <button class="primary big" type="submit">Beitreten</button>
+      <label id="nameRow">Dein Name <input id="name" maxlength="20" autocomplete="nickname" required></label>
+      <div class="pick-box" id="pickBox" hidden>
+        <p class="pick-title">Wer bist du?</p>
+        <div class="pick-list" id="pickList"></div>
+        <p class="hint">Dein Name fehlt? Sag dem Host Bescheid.</p>
+      </div>
+      <button class="primary big" type="submit" id="joinBtn">Beitreten</button>
       <p class="hint error" id="joinError" role="alert"></p>
     </form>
     <div id="me" class="me" hidden></div>
