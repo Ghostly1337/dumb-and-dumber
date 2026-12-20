@@ -603,3 +603,33 @@ body.has-reacts .toast { bottom: calc(7.8rem + env(safe-area-inset-bottom)); }
   button.react.sent { animation: fx-tap .35s cubic-bezier(.2, .9, .3, 1.4); }
   @keyframes fx-tap { 0% { transform: scale(1.3); border-color: var(--kreide); } 100% { transform: none; } }
 }
+
+/* ---------- Modus „Alle tippen“ ---------- */
+select {
+  font: inherit; color: var(--kreide); background: var(--tafel-2); border: 1px solid var(--rand);
+  border-radius: 8px; padding: .6rem .7rem; min-height: 44px; width: 100%;
+}
+.settings label.check:has(select) { flex-direction: column; align-items: stretch; gap: .35rem; }
+.typed-form { display: flex; flex-direction: column; gap: .7rem; margin: 1rem 0 .3rem; }
+.typed-input { font-size: 1.3rem; padding: .8rem .9rem; border-width: 2px; border-color: var(--gelb); }
+.typed .slip.answer { font-size: clamp(1.5rem, 6vw, 2.4rem); margin: .4rem 0 .8rem; }
+.done-list li { color: var(--grau); }
+.done-list li.done { color: var(--kreide); border-color: var(--kreide); }
+/* alle Antworten einer Frage: Name links, Zettel daneben */
+.answers { list-style: none; padding: 0; margin: 1.2rem 0 .4rem; display: flex; flex-direction: column; gap: .9rem; }
+.answers li { display: grid; grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr); gap: .3rem 1rem; align-items: center; }
+.answers .who { font-weight: 700; overflow-wrap: anywhere; }
+.answers .slip.answer { margin: 0; font-size: clamp(1.3rem, 3.2vw, 2.1rem); min-width: 0; max-width: 100%; transform: rotate(-.6deg); }
+.answers li:nth-child(even) .slip.answer { transform: rotate(.7deg); }
+.answers .mark-btns { grid-column: 2; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.mark-btns button.right:not(.on), .mark-btns button.wrong:not(.on) { background: transparent; color: var(--grau); border-color: var(--rand); }
+.mark-btns button.right:not(.on):hover { color: var(--richtig); border-color: var(--richtig); }
+.mark-btns button.wrong:not(.on):hover { color: var(--falsch); border-color: var(--falsch); }
+.tag.match { color: var(--richtig); border-color: currentColor; }
+@media (max-width: 520px) {
+  .answers li { grid-template-columns: minmax(0, 1fr); }
+  .answers .mark-btns { grid-column: 1; }
+}
+/* getippte Antwort in der Abstimmungsliste */
+.qlog li .a { grid-column: 2; font-family: var(--hand); color: #a9c4ff; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+.qlog li .a.none { font-family: inherit; color: var(--grau); font-style: italic; font-size: .85rem; }

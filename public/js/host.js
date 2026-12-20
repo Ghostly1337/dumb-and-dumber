@@ -234,9 +234,17 @@
     const st = s.settings;
     const num = (key, label, [lo, hi]) => el('label', label,
       el('input', { type: 'number', min: lo, max: hi, value: st[key], 'data-key': key, inputmode: 'numeric' }));
+    const typedMode = st.mode === 'typed';
+    const mode = el('select', { 'data-key': 'mode' },
+      el('option', { value: 'oral', selected: !typedMode }, 'Reihum, Antwort laut sagen'),
+      el('option', { value: 'typed', selected: typedMode }, 'Alle gleichzeitig, Antwort tippen'));
     const form = el('form.settings', { onchange: saveSettings, onsubmit: (e) => e.preventDefault() },
+      el('label.check', 'Spielmodus', mode,
+        el('span.hint', typedMode
+          ? 'Alle bekommen dieselbe Frage und tippen ihre Antwort aufs Handy. Du bewertest danach jede Antwort.'
+          : 'Einer nach dem anderen (A B C A B C), die Antwort wird laut gesagt.')),
       num('lives', 'Leben', [1, 9]),
-      num('perPlayer', 'Fragen pro Spieler und Runde', [1, 5]),
+      num('perPlayer', typedMode ? 'Fragen pro Runde' : 'Fragen pro Spieler und Runde', [1, 5]),
       num('answerSec', 'Zeit zum Antworten (Sek.)', [5, 120]),
       num('voteSec', 'Zeit zum Abstimmen (Sek.)', [10, 180]));
     const n = s.players.filter((p) => !p.spectator).length;
@@ -253,7 +261,9 @@
   function saveSettings(ev) {
     const f = ev.currentTarget;
     const settings = {};
-    f.querySelectorAll('input').forEach((i) => { settings[i.dataset.key] = i.type === 'checkbox' ? i.checked : Number(i.value); });
+    f.querySelectorAll('input, select').forEach((i) => {
+      settings[i.dataset.key] = i.type === 'checkbox' ? i.checked : i.tagName === 'SELECT' ? i.value : Number(i.value);
+    });
     act('settings', { settings });
   }
 
@@ -293,8 +303,9 @@
     };
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
     setTimeout(() => ta.focus(), 0);
+    const typedMode = s.settings.mode === 'typed';
     return el('div',
-      header(name(s.turnPlayer) + ' ist dran', roundInfo()),
+      header(typedMode ? 'Frage für alle' : name(s.turnPlayer) + ' ist dran', roundInfo()),
       s.swapped ? el('p.joker-note', el('strong', 'Joker: '), name(s.swapped.playerId) + ' tauscht die Frage. Stell eine neue, die Zeit läuft dann von vorn.') : null,
       ta, solution(),
       pool.length && pick < 0 ? el('p.hint', 'Alle Fragen aus der Liste sind schon gestellt. Tipp eine ein oder setz sie in der Fragenliste wieder auf offen.') : null,
@@ -302,12 +313,13 @@
       el('div.actions',
         btn('Frage stellen', ask, 'primary.big'),
         pool.length ? btn('Andere Frage', () => { nextPick(); render(); }) : null,
-        btn('Spieler überspringen', () => act('next'), 'ghost')));
+        typedMode ? null : btn('Spieler überspringen', () => act('next'), 'ghost')));
   }
 
   // Der Spieler antwortet mündlich. Der Host hört zu, sieht die Lösung und bewertet sofort
   // (auch noch nach Ablauf der Zeit).
   function answer() {
+    if (s.current.answers) return s.phase === 'answer' ? typedAnswer() : typedJudge();
     const c = s.current;
     const p = s.players.find((x) => x.id === c.playerId);
     return el('div',
@@ -324,7 +336,56 @@
   }
   const judge = answer;
 
+  // ---------- Modus „Alle tippen“ ----------
+  // Während die Zeit läuft: wer hat schon abgegeben (Texte erst danach, auch für den Host)
+  function typedAnswer() {
+    const c = s.current;
+    const done = c.answers.filter((x) => x.done).length;
+    return el('div',
+      header('Alle tippen', roundInfo()),
+      el('p.question', c.question),
+      timerNode(),
+      solutionFor(c.question),
+      el('div.vote-progress', el('strong', `${done} von ${c.answers.length}`), ' haben abgegeben'),
+      el('ul.chips.done-list', c.answers.map((x) => el('li' + (x.done ? '.done' : ''), name(x.playerId), x.done ? ' ✓' : ''))),
+      el('div.actions', btn('Zeit beenden, Antworten zeigen', () => act('endAnswers'), 'primary')));
+  }
+
+  // Jede Antwort richtig/falsch markieren, dann für alle auflösen
+  function typedJudge() {
+    const c = s.current;
+    const x0 = pool.find((q) => q.q === c.question);
+    const sol = x0 && x0.a;
+    const open = c.answers.filter((x) => !x.verdict).length;
+    const hits = sol ? c.answers.filter((x) => !x.verdict && E.sameAnswer(x.text, sol)) : [];
+    const markBtns = (x) => el('span.mark-btns',
+      sol && x.text && E.sameAnswer(x.text, sol) ? el('span.tag.match', 'wie Lösung') : null,
+      btn('Richtig', () => act('mark', { id: x.playerId, ok: true }), 'right' + (x.verdict === 'right' ? '.on' : ''), { 'aria-pressed': String(x.verdict === 'right'), 'aria-label': name(x.playerId) + ': richtig' }),
+      btn('Falsch', () => act('mark', { id: x.playerId, ok: false }), 'wrong' + (x.verdict === 'wrong' ? '.on' : ''), { 'aria-pressed': String(x.verdict === 'wrong'), 'aria-label': name(x.playerId) + ': falsch' }));
+    return el('div.typed-judge',
+      header('Antworten bewerten', roundInfo()),
+      el('p.question.small', c.question),
+      solutionFor(c.question),
+      E.answerList(s, c.answers, { mark: false, extra: markBtns }),
+      el('div.actions',
+        btn(open ? `Noch ${open} zu bewerten` : ['Auflösen ', el('kbd', 'Leertaste')], () => act('reveal'), 'primary.big', { disabled: open > 0, 'aria-keyshortcuts': 'Space' }),
+        hits.length ? btn(`${hits.length} wie Lösung: richtig`, () => act('mark', { ids: hits.map((x) => x.playerId), ok: true })) : null,
+        open ? btn('Rest falsch', () => act('mark', { ids: c.answers.filter((x) => !x.verdict).map((x) => x.playerId), ok: false }), 'ghost') : null));
+  }
+
+  function typedReveal() {
+    const c = s.current;
+    const right = c.answers.filter((x) => x.verdict === 'right').length;
+    return el('div.reveal',
+      header(`${right} von ${c.answers.length} richtig`, roundInfo()),
+      el('p.question.small', c.question),
+      solutionFor(c.question),
+      E.answerList(s, c.answers),
+      el('div.actions', btn([s.turnNo >= s.turnCount ? 'Zur Abstimmung ' : 'Nächste Frage ', el('kbd', 'Leertaste')], () => act('next'), 'primary.big', { 'aria-keyshortcuts': 'Space' })));
+  }
+
   function reveal() {
+    if (s.current.answers) return typedReveal();
     const c = s.current;
     return el('div.reveal.' + (c.verdict || 'skip'),
       header(E.verdictText(c.verdict), roundInfo()),
@@ -408,7 +469,8 @@
     }
     const turnKey = `${s.round}:${s.turnNo}:${s.swapped ? s.swapped.n : 0}`;
     // Zeit abgelaufen, bevor bewertet wurde: Gong (einmal pro Frage)
-    if (stage.dataset.phase === 'answer' && s.phase === 'judge' && stage.dataset.turn === turnKey) E.sound.play('timeup');
+    if (stage.dataset.phase === 'answer' && s.phase === 'judge' && stage.dataset.turn === turnKey
+      && !(s.current.answers && s.current.answers.every((x) => x.done))) E.sound.play('timeup');
     stage.dataset.phase = s.phase;
     stage.dataset.turn = turnKey;
     stage.replaceChildren(VIEWS[s.phase]());
@@ -445,10 +507,12 @@
   document.addEventListener('keydown', (e) => {
     if (!s || e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    const judging = s.phase === 'answer' || s.phase === 'judge';
+    const typedMode = s.settings.mode === 'typed';
+    const judging = !typedMode && (s.phase === 'answer' || s.phase === 'judge');
     if (judging && k === 'r') act('judge', { ok: true });
     else if (judging && k === 'f') act('judge', { ok: false });
     else if (k === ' ' && s.phase === 'reveal') { e.preventDefault(); act('next'); }
+    else if (k === ' ' && typedMode && s.phase === 'judge' && s.current.answers.every((x) => x.verdict)) { e.preventDefault(); act('reveal'); }
     else if (k === ' ' && s.phase === 'result') { e.preventDefault(); act('nextRound'); }
   });
 })();

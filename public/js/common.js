@@ -212,7 +212,8 @@
     const seq = s.event ? s.event.seq : 0;
     // erster Zustand nach dem Laden: nichts nachspielen
     if (lastEvent !== undefined && seq !== lastEvent && seq === s.seq) {
-      E.sound.play(s.event.kind);
+      // „Alle tippen“: bei der Auflösung hört jeder seine eigene Bewertung
+      E.sound.play(s.event.kind === 'reveal' ? s.revealSound || 'right' : s.event.kind);
       if (s.event.kind === 'over' && s.winner) E.confetti();
     }
     lastEvent = seq;
@@ -425,11 +426,30 @@
     return svg;
   };
 
-  // Fragen eines Spielers in dieser Runde: Frage + Haken (richtig) / Kreuz (falsch)
+  // Fragen eines Spielers in dieser Runde: Frage + Haken (richtig) / Kreuz (falsch).
+  // Im Modus „Alle tippen“ steht darunter die getippte Antwort (darum geht es ja bei der Abstimmung).
   E.qlog = function (list) {
     return E.el('ul.qlog', list.map((h) => E.el('li.' + (h.verdict || 'skip'),
       E.el('span.v', { 'aria-label': E.verdictText(h.verdict) }, h.verdict === 'right' ? '✓' : h.verdict === 'wrong' ? '✗' : '–'),
-      E.el('span.q', h.question))));
+      E.el('span.q', h.question),
+      h.answer !== undefined ? E.el('span.a' + (h.answer ? '' : '.none'), h.answer || 'keine Antwort') : null)));
+  };
+
+  // Liste aller Antworten einer Frage (Modus „Alle tippen“): Name + Zettel mit Haken/Durchstreichen
+  E.answerList = function (s, answers, { nameOf, mark = true, extra } = {}) {
+    return E.el('ul.answers', answers.map((x) => E.el('li' + (x.verdict ? '.' + x.verdict : ''),
+      E.el('span.who', (nameOf || ((id) => E.nameOf(s, id)))(x.playerId)),
+      E.slip(x.text, { verdict: x.verdict, mark: mark && !!x.verdict, emptyText: 'keine Antwort' }),
+      extra ? extra(x) : null)));
+  };
+
+  // Antwort und Lösung vergleichen (Groß/Klein, Umlaute, Satzzeichen egal): nur ein Hinweis für den Host
+  E.sameAnswer = function (a, b) {
+    const norm = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+    const x = norm(a);
+    // Lösungen wie „Paris / Frankreichs Hauptstadt“ oder „Rom (Italien)“: jede Variante zählt
+    const parts = [b, ...String(b || '').replace(/\(.*?\)/g, ' ').split(/\/|,|;|\boder\b/)];
+    return !!x && parts.some((p) => norm(p) === x);
   };
 
   // Strichliste: je fünf Stimmen ein Bündel (vier Striche, einer quer)

@@ -89,7 +89,7 @@
     if (!p) return;
     box.replaceChildren(...[el('span.pname', p.name),
       p.spectator ? el('span.tag', 'schaut zu') : E.lives(p, s.settings.lives),
-      !p.spectator && !p.out && s.phase !== 'lobby' ? el('span.tag' + (p.joker ? '.joker-tag' : '.used'), { title: p.joker ? 'Joker „Frage tauschen“ noch frei' : 'Joker schon benutzt' }, p.joker ? 'Joker frei' : 'Joker weg') : null,
+      !p.spectator && !p.out && s.phase !== 'lobby' && s.settings.mode !== 'typed' ? el('span.tag' + (p.joker ? '.joker-tag' : '.used'), { title: p.joker ? 'Joker „Frage tauschen“ noch frei' : 'Joker schon benutzt' }, p.joker ? 'Joker frei' : 'Joker weg') : null,
       p.out && !p.spectator ? el('span.tag.danger', 'raus') : null].filter(Boolean));
   }
 
@@ -106,7 +106,7 @@
 
   function timerNode() {
     const n = el('div.timer');
-    stopTimer = E.countdown(n, s.deadline, conn, (left) => { if (left > 0 && left <= 5 && s.phase === 'answer' && s.current.playerId === me) E.sound.play('tick', left); });
+    stopTimer = E.countdown(n, s.deadline, conn, (left) => { if (left > 0 && left <= 5 && s.phase === 'answer' && (s.current.playerId === me || myTypedOpen())) E.sound.play('tick', left); });
     return n;
   }
 
@@ -120,7 +120,74 @@
       el('ul.chips', s.players.filter((x) => !x.spectator).map((x) => el('li' + (x.id === me ? '.me' : ''), x.name))));
   }
 
+  // ---------- Modus „Alle tippen“ ----------
+  const myTyped = () => (s.current && s.current.answers ? s.current.answers.find((x) => x.playerId === me) : null);
+  // Ich antworte bei dieser Frage mit und habe noch nicht abgegeben
+  const myTypedOpen = () => { const a = myTyped(); return !!a && a.text === null; };
+  const doneText = (c) => `${c.answers.filter((x) => x.done).length} von ${c.answers.length} haben abgegeben`;
+  let draftKey = '';
+  let draftText = '';
+
+  function typedAnswer() {
+    const c = s.current;
+    const a = myTyped();
+    const k = `${s.round}:${s.turnNo}`;
+    if (a && k !== lastMyTurn) { lastMyTurn = k; E.sound.play('turn'); if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(150); }
+    if (draftKey !== k) { draftKey = k; draftText = ''; }
+    let body;
+    if (a && a.text === null) {
+      const input = el('input.typed-input', { type: 'text', maxlength: 100, autocomplete: 'off', autocapitalize: 'sentences', spellcheck: 'false', enterkeyhint: 'send', placeholder: 'Deine Antwort', 'aria-label': 'Deine Antwort' });
+      input.value = draftText;
+      input.addEventListener('input', () => { draftText = input.value; });
+      const sendIt = (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) { input.focus(); return; }
+        conn.send({ op: 'answer', text });
+      };
+      body = [el('form.typed-form', { onsubmit: sendIt }, input, el('button.primary.big', { type: 'submit' }, 'Abschicken')),
+        el('p.hint', 'Eine Antwort, danach ist sie fest.')];
+      setTimeout(() => { if (input.isConnected && !draftText) input.focus(); }, 0);
+    } else if (a) {
+      body = [el('p.hint', 'Deine Antwort:'), E.slip(a.text), el('p.hint', 'Warte auf die anderen.')];
+    } else {
+      body = [el('p.hint', 'Alle Mitspieler tippen gerade ihre Antwort.')];
+    }
+    return el('div.typed',
+      head(a ? 'Alle antworten!' : 'Alle tippen', `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`),
+      el('p.question', c.question),
+      timerNode(),
+      ...body,
+      el('p.hint.done-count', doneText(c)));
+  }
+
+  function typedJudge() {
+    const c = s.current;
+    const a = myTyped();
+    return el('div.typed',
+      head('Der Host bewertet', `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`),
+      el('p.question.small', c.question),
+      a ? el('p.hint', 'Deine Antwort:') : null,
+      a ? E.slip(a.text, { emptyText: 'keine Antwort' }) : null,
+      el('p.hint', 'Gleich siehst du alle Antworten.'));
+  }
+
+  function typedReveal() {
+    const c = s.current;
+    const a = myTyped();
+    const right = c.answers.filter((x) => x.verdict === 'right').length;
+    return el('div.reveal.typed',
+      head(a ? (a.verdict === 'right' ? 'Richtig!' : 'Falsch') : `${right} von ${c.answers.length} richtig`, `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`),
+      el('p.question.small', c.question),
+      E.answerList(s, c.answers, { nameOf }));
+  }
+
   function turn() {
+    if (s.settings.mode === 'typed') {
+      return el('div',
+        head('Gleich kommt die nächste Frage', `Runde ${s.round}, Frage ${s.turnNo} von ${s.turnCount}`),
+        el('p.hint', 'Alle bekommen dieselbe Frage und tippen ihre Antwort ein.'));
+    }
     const mineNext = s.turnPlayer === me;
     const sw = s.swapped;
     return el('div',
@@ -131,6 +198,7 @@
 
   // Antworten sind mündlich: Wer dran ist, sagt die Antwort laut, alle sehen Frage und Zeit.
   function answer() {
+    if (s.current.answers) return s.phase === 'answer' ? typedAnswer() : typedJudge();
     const c = s.current;
     const mineNow = c.playerId === me;
     const k = `${s.round}:${s.turnNo}`;
@@ -166,6 +234,7 @@
   const judge = answer;
 
   function reveal() {
+    if (s.current.answers) return typedReveal();
     const c = s.current;
     const who = c.playerId === me ? 'Du' : nameOf(c.playerId);
     return el('div.reveal.' + (c.verdict || 'skip'),
@@ -260,15 +329,28 @@
 
   let lastPhase = '';
   function render() {
-    if (stopTimer) { stopTimer(); stopTimer = null; }
-    // Zeit abgelaufen, während ich dran war: Gong
     const turnKey = `${s.round}:${s.turnNo}`;
-    if (lastPhase === 'answer' && s.phase === 'judge' && view.dataset.turn === turnKey && s.current.playerId === me) E.sound.play('timeup');
+    // Alle tippen: Während ich schreibe, kommen ständig Zustände (andere geben ab).
+    // Dann nicht neu zeichnen (Tastatur und Text bleiben), nur den Zähler auffrischen.
+    const input = view.querySelector('.typed-input');
+    if (s.phase === 'answer' && s.current.answers && myTypedOpen() && input && view.dataset.turn === turnKey && view.dataset.phase === 'answer' && String(hostOnline) === view.dataset.host) {
+      const n = view.querySelector('.done-count');
+      if (n) n.textContent = doneText(s.current);
+      renderMe();
+      renderOthers();
+      renderReacts();
+      return;
+    }
+    if (stopTimer) { stopTimer(); stopTimer = null; }
+    // Zeit abgelaufen, während ich dran war (oder noch tippte): Gong
+    if (lastPhase === 'answer' && s.phase === 'judge' && view.dataset.turn === turnKey && (s.current.playerId === me || (myTyped() && !myTyped().text))) E.sound.play('timeup');
     lastPhase = s.phase;
     renderMe();
     renderOthers();
     renderReacts();
     view.dataset.turn = turnKey;
+    view.dataset.phase = s.phase;
+    view.dataset.host = hostOnline;
     const nodes = [VIEWS[s.phase]()];
     if (!hostOnline) nodes.unshift(el('p.banner', 'Der Host ist gerade nicht verbunden.'));
     view.replaceChildren(...nodes);
