@@ -633,3 +633,14 @@ select {
 /* getippte Antwort in der Abstimmungsliste */
 .qlog li .a { grid-column: 2; font-family: var(--hand); color: #a9c4ff; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
 .qlog li .a.none { font-family: inherit; color: var(--grau); font-style: italic; font-size: .85rem; }
+
+/* Namensliste vom Host (Wunsch 20.12.2026, wie in Jeopardy) */
+.settings.roster { grid-template-columns: minmax(0, 1fr); margin-top: 1.4rem; max-width: 34rem; }
+.settings.roster textarea { width: 100%; }
+.roster-status { margin: 0; }
+.pick-box { display: flex; flex-direction: column; gap: .6rem; }
+.pick-title { font-weight: 650; margin: 0; }
+.pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .55rem; }
+button.pick { justify-content: flex-start; min-height: 52px; font-size: 1.1rem; text-align: left; flex-wrap: wrap; overflow-wrap: anywhere; }
+button.pick.taken { border-style: dashed; }
+.pick-note { font-size: .8rem; font-weight: 500; color: var(--grau); }

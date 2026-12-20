@@ -13,6 +13,7 @@
   let pick = -1;         // Index der angezeigten Pool-Frage
   let draft = null;      // Text im Fragenfeld (bleibt beim Neuzeichnen erhalten)
   let lastTurnKey = '';
+  let rosterSynced = ''; // Raum, für den die gespeicherte Namensliste schon geprüft wurde
 
   // Reaktionen der Zuschauer an/aus (jederzeit, auch mitten im Spiel)
   const reactBtn = el('button.ghost.react-toggle', { type: 'button', id: 'reactToggle', 'aria-pressed': 'true', title: 'Emojis von Zuschauern und Ausgeschiedenen auf diesem Bildschirm' }, 'Reaktionen an');
@@ -35,6 +36,7 @@
         $('#room').textContent = 'Raum ' + room;
       } else if (m.t === 'state') {
         s = m.s;
+        restoreRoster();
         E.soundFor(s);
         render();
       } else if (m.t === 'react') {
@@ -255,7 +257,40 @@
         el('p.bigcode', { 'aria-label': 'Raumcode ' + room.split('').join(' ') }, room.split('').map((c) => el('span', c))),
         el('p', 'QR-Code scannen oder ', el('span.big-link', location.host), ' öffnen und den Code eintippen.'))),
       el('div.actions', btn(n < 2 ? 'Warte auf mindestens 2 Spieler' : `Spiel starten (${n} Spieler)`, () => act('start'), 'primary.big', { disabled: n < 2 })),
-      form);
+      form, rosterForm());
+  }
+
+  // Namensliste: ein Name pro Zeile. Bleibt im Browser gespeichert, damit sie nach einem
+  // Server-Neustart (neuer Raum) nicht neu getippt werden muss.
+  function rosterForm() {
+    const list = s.roster || [];
+    const joined = (n) => s.players.some((p) => p.name.toLowerCase() === n.toLowerCase());
+    const missing = list.filter((x) => !joined(x.name)).map((x) => x.name);
+    const ta = el('textarea', { id: 'rosterInput', rows: 5, placeholder: 'Ein Name pro Zeile', 'aria-describedby': 'rosterHint', onchange: saveRoster },
+      list.map((x) => x.name).join('\n'));
+    return el('form.settings.roster', { onsubmit: (e) => e.preventDefault() },
+      el('label', 'Spielernamen vorgeben', ta,
+        el('span.hint', { id: 'rosterHint' }, list.length
+          ? 'Die Spieler tippen am Handy auf ihren Namen, statt ihn einzugeben.'
+          : 'Leer lassen: Jeder tippt seinen Namen selbst ein.')),
+      list.length ? el('p.hint.roster-status', { id: 'rosterStatus' }, missing.length
+        ? `${list.length - missing.length} von ${list.length} da. Fehlen noch: ${missing.join(', ')}`
+        : `Alle ${list.length} sind da.`) : null);
+  }
+
+  function saveRoster(ev) {
+    const names = ev.currentTarget.value.split('\n').map((x) => x.trim()).filter(Boolean);
+    E.store.set('hostRoster', JSON.stringify(names));
+    act('roster', { names });
+  }
+
+  // Neuer Raum (z. B. nach einem Neustart) mit leerer Liste: gespeicherte Liste einmal mitschicken
+  function restoreRoster() {
+    if (rosterSynced === room) return;
+    rosterSynced = room;
+    let saved = [];
+    try { saved = JSON.parse(E.store.get('hostRoster') || '[]'); } catch (e) {}
+    if (Array.isArray(saved) && saved.length && !(s.roster || []).length) act('roster', { names: saved });
   }
 
   function saveSettings(ev) {

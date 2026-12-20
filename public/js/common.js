@@ -66,6 +66,7 @@
       sock.onclose = (ev) => {
         if (sock !== ws) return; // schon durch eine neue Verbindung ersetzt
         if (ev.code === 4009) { stopped = true; status('replaced'); return; }
+        if (ev.code === 4001) stopped = true; // Platz selbst freigegeben: nicht neu verbinden
         status(stopped ? 'stopped' : 'offline');
         if (stopped) return;
         tries++;
