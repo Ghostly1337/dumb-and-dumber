@@ -14,7 +14,8 @@ Eigenes Spiel, nur das Prinzip ist von Quizshows mit Abwahl inspiriert. Keine Na
 - Am Rundenende stimmen alle Lebenden ab, wer die dümmste Antwort hatte (Handy zeigt dazu die Fragen jedes Spielers mit ✓/✗), **nicht für sich selbst**. Meiste Stimmen = ein Leben weg (Standard 3 Leben). **Gleichstand → Stichwahl** zwischen den Gleichplatzierten; bleibt es gleich, verlieren alle Gleichplatzierten ein Leben. 0 Leben = raus.
 - Joker „Frage tauschen“: einmal pro Spiel und Spieler (Handy, zweimal tippen, nur solange die Zeit läuft; Host kann ihn auch für den Spieler auslösen). Zurück zu „turn“, Host bekommt eine neue Zufallsfrage, die Zeit beginnt beim Stellen neu. Kein Zeit-Joker (Wunsch von Alexej, 15.12.2026).
 - Richtig/falsch zählt nur als Statistik, Leben gehen nur über die Abstimmung verloren.
-- Wer nach dem Start beitritt, schaut zu und spielt beim nächsten Spiel mit. Zuschauer und Ausgeschiedene sehen alles (auch die Abstimmung mit den Fragen), stimmen aber **nicht** mit ab (Wunsch von Alexej, 15.12.2026).
+- Wer nach dem Start beitritt, schaut zu und spielt beim nächsten Spiel mit. Zuschauer sehen alles (auch die Abstimmung mit den Fragen), stimmen aber **nicht** mit ab. Ausgeschiedene stimmen weiter mit (nicht für sich, nur für Lebende; offline hält die Abstimmung nicht auf), Wunsch von Alexej, 20.12.2026.
+- Handys zeigen unter dem Spiel die Leben aller Mitspieler. Host-Knopf „Neuer Raumcode“ oben, jederzeit (beendet ein laufendes Spiel, alte Sperren gelten nicht mehr).
 - Fragen: **zufällig aus einem Pool** (JSON, `public/js/questions.js`), nur im Browser des Hosts gespeichert. Bearbeiten im Fragen-Editor `/editor.html` (`public/js/editor.js`, Import mit Dubletten-Prüfung, Export im selben JSON-Format, das Claude für neue Fragen liefert). Seiten-/Dateinamen dürfen nicht „fragen“ enthalten (Test „keine Fragen-Dateien im Repo“). Lösung/Notiz sieht nur der Host. Auch Jeopardy-Sets/-Pools lassen sich laden.
 
 ## Technik

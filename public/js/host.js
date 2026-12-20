@@ -17,7 +17,10 @@
   // Reaktionen der Zuschauer an/aus (jederzeit, auch mitten im Spiel)
   const reactBtn = el('button.ghost.react-toggle', { type: 'button', id: 'reactToggle', 'aria-pressed': 'true', title: 'Emojis von Zuschauern und Ausgeschiedenen auf diesem Bildschirm' }, 'Reaktionen an');
   reactBtn.addEventListener('click', () => { if (s) act('reactions', { on: !s.settings.reactions }); });
-  $('#tools').append(reactBtn, E.muteButton());
+  // Neuer Raumcode: jederzeit oben, auch mitten im Spiel (das Spiel endet dann)
+  const newRoomBtn = el('button.ghost', { type: 'button', id: 'newRoomBtn', title: 'Frischer Code, alle treten neu bei. Sperren aus dem alten Raum gelten nicht mehr.' }, 'Neuer Raumcode');
+  newRoomBtn.addEventListener('click', () => { if (s && confirmNewRoom()) act('newRoom'); });
+  $('#tools').append(newRoomBtn, reactBtn, E.muteButton());
 
   const conn = E.connect({
     hello: () => ({ op: 'host', room, token }),
@@ -242,8 +245,7 @@
       el('div.join-box', qr, el('div',
         el('p.hint', 'Raumcode'),
         el('p.bigcode', { 'aria-label': 'Raumcode ' + room.split('').join(' ') }, room.split('').map((c) => el('span', c))),
-        el('p', 'QR-Code scannen oder ', el('span.big-link', location.host), ' öffnen und den Code eintippen.'),
-        btn('Neuer Raumcode', () => { if (confirmNewRoom(n)) act('newRoom'); }, 'ghost', { id: 'newRoomBtn' }))),
+        el('p', 'QR-Code scannen oder ', el('span.big-link', location.host), ' öffnen und den Code eintippen.'))),
       el('div.actions', btn(n < 2 ? 'Warte auf mindestens 2 Spieler' : `Spiel starten (${n} Spieler)`, () => act('start'), 'primary.big', { disabled: n < 2 })),
       form);
   }
@@ -421,10 +423,12 @@
   }
   // Neuer Code: wer schon drin ist, fliegt raus. Dann zweimal klicken.
   let newRoomArmed = false;
-  function confirmNewRoom(n) {
+  function confirmNewRoom() {
+    const n = s.players.length;
     if (!n || newRoomArmed) { newRoomArmed = false; return true; }
     newRoomArmed = true;
-    toast(`Nochmal klicken: ${n === 1 ? 'Der Spieler muss' : `Alle ${n} Spieler müssen`} dann mit dem neuen Code neu beitreten.`);
+    toast((s.phase === 'lobby' ? 'Nochmal klicken: ' : 'Nochmal klicken: Das Spiel endet, ')
+      + (n === 1 ? 'der Spieler muss' : `alle ${n} müssen`) + ' mit dem neuen Code neu beitreten.');
     setTimeout(() => { newRoomArmed = false; }, 4000);
     return false;
   }
