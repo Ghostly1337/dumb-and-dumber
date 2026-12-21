@@ -40,6 +40,7 @@ test('Spieler lädt neu: gleicher Platz, gleiche Leben, gleicher Spielstand', as
   const me = s.players.find((p) => p.id === annaId);
   assert.equal(me.lives, 2);
   assert.equal(me.spectator, false);
+  assert.equal(me.freed, false, 'Freigabe ist verbraucht');
   assert.equal(me.online, true);
   assert.equal(s.phase, 'turn');
   assert.equal(s.players.length, 2);
@@ -64,9 +65,17 @@ test('zweiter Tab: die alte Verbindung wird mit 4009 beendet und zählt nicht me
   assert.equal(lastState(tab2).players.find((p) => p.id === annaId).online, true);
 });
 
-test('neues Gerät mit gleichem Namen übernimmt den Platz eines Spielers, der offline ist', async () => {
-  const { hub, room, anna, annaId } = await setup();
+test('neues Gerät mit gleichem Namen übernimmt den Platz eines Offline-Spielers erst nach Freigabe durch den Host', async () => {
+  const { hub, host, room, anna, annaId } = await setup();
   await hub.closed(anna);
+  // Im laufenden Spiel ist der Platz geschützt (sonst stimmt jemand für einen Freund ab)
+  const early = await connect(hub, { op: 'join', room, key: 'n'.repeat(30), name: 'anna' });
+  assert.equal(hello(early), undefined);
+  assert.match(early.out.at(-1).error, /geschützt/);
+  assert.equal(early.out.at(-1).fatal, true);
+  // Nur der Host kann freigeben, Spieler nicht
+  await hub.message(host, JSON.stringify({ op: 'free', id: annaId }));
+  assert.equal(lastState(host).players.find((p) => p.id === annaId).freed, true);
   const phone = await connect(hub, { op: 'join', room, key: 'n'.repeat(30), name: 'anna' });
   assert.equal(hello(phone).id, annaId);
   const s = lastState(phone);
@@ -158,4 +167,23 @@ test('neuer Raumcode geht auch mitten im Spiel und hebt Sperren auf', async () =
   assert.equal(lastState(host).phase, 'lobby');
   const again = await connect(hub, { op: 'join', room: neu, key: 'a'.repeat(30), name: 'Anna' });
   assert.equal(hello(again).room, neu);
+});
+
+test('Spieler können keinen Platz freigeben, nur der Host', async () => {
+  const { hub, room, anna, ben, annaId } = await setup();
+  await hub.closed(anna);
+  await hub.message(ben, JSON.stringify({ op: 'free', id: annaId }));
+  assert.match(ben.out.at(-1).error, /Unbekannte Aktion/);
+  const evil = await connect(hub, { op: 'join', room, key: 'e'.repeat(30), name: 'Anna' });
+  assert.equal(hello(evil), undefined);
+});
+
+test('in der Lobby übernimmt ein neues Gerät den Offline-Platz ohne Freigabe', async () => {
+  const hub = createHub();
+  const host = await connect(hub, { op: 'host', token: 'h'.repeat(30) });
+  const room = hello(host).room;
+  const anna = await connect(hub, { op: 'join', room, key: 'a'.repeat(30), name: 'Anna' });
+  await hub.closed(anna);
+  const phone = await connect(hub, { op: 'join', room, key: 'n'.repeat(30), name: 'Anna' });
+  assert.equal(hello(phone).id, hello(anna).id);
 });
