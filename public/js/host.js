@@ -262,24 +262,37 @@
 
   // Namensliste: ein Name pro Zeile. Bleibt im Browser gespeichert, damit sie nach einem
   // Server-Neustart (neuer Raum) nicht neu getippt werden muss.
+  let rosterFocus = false;
   function rosterForm() {
     const list = s.roster || [];
     const joined = (n) => s.players.some((p) => p.name.toLowerCase() === n.toLowerCase());
     const missing = list.filter((x) => !joined(x.name)).map((x) => x.name);
-    const ta = el('textarea', { id: 'rosterInput', rows: 5, placeholder: 'Ein Name pro Zeile', 'aria-describedby': 'rosterHint', onchange: saveRoster },
-      list.map((x) => x.name).join('\n'));
-    return el('form.settings.roster', { onsubmit: (e) => e.preventDefault() },
-      el('label', 'Spielernamen vorgeben', ta,
-        el('span.hint', { id: 'rosterHint' }, list.length
-          ? 'Die Spieler tippen am Handy auf ihren Namen, statt ihn einzugeben.'
-          : 'Leer lassen: Jeder tippt seinen Namen selbst ein.')),
+    const input = el('input', { id: 'rosterInput', maxlength: 20, placeholder: 'Name', autocomplete: 'off', 'aria-label': 'Spielername hinzufügen', 'aria-describedby': 'rosterHint' });
+    const add = () => {
+      const name = input.value.trim();
+      if (!name) return;
+      input.value = '';
+      rosterFocus = true;
+      saveRoster([...(s.roster || []).map((x) => x.name), name]);
+    };
+    if (rosterFocus) { rosterFocus = false; setTimeout(() => input.focus(), 0); }
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    return el('form.settings.roster', { onsubmit: (e) => { e.preventDefault(); add(); } },
+      el('p.roster-title', 'Spielernamen vorgeben'),
+      list.length ? el('ul.roster-list', list.map((x) => el('li' + (joined(x.name) ? '.here' : ''),
+        el('span', x.name),
+        el('button.roster-del', { type: 'button', 'aria-label': x.name + ' entfernen', onclick: () => saveRoster((s.roster || []).map((y) => y.name).filter((n) => n !== x.name)) }, '×')))) : null,
+      el('div.roster-add', input, el('button.primary', { type: 'submit' }, 'Hinzufügen')),
+      el('span.hint', { id: 'rosterHint' }, list.length
+        ? 'Die Spieler tippen am Handy auf ihren Namen, statt ihn einzugeben.'
+        : 'Leer lassen: Jeder tippt seinen Namen selbst ein.'),
       list.length ? el('p.hint.roster-status', { id: 'rosterStatus' }, missing.length
         ? `${list.length - missing.length} von ${list.length} da. Fehlen noch: ${missing.join(', ')}`
         : `Alle ${list.length} sind da.`) : null);
   }
 
-  function saveRoster(ev) {
-    const names = ev.currentTarget.value.split('\n').map((x) => x.trim()).filter(Boolean);
+  function saveRoster(names) {
+    names = names.map((x) => x.trim()).filter(Boolean);
     E.store.set('hostRoster', JSON.stringify(names));
     act('roster', { names });
   }
@@ -494,7 +507,7 @@
     if (!s) return;
     if (stopTimer) { stopTimer(); stopTimer = null; }
     const focusedQ = document.activeElement && document.activeElement.classList.contains('qinput');
-    if (s.phase === 'lobby' && document.activeElement && document.activeElement.closest && document.activeElement.closest('.settings')) {
+    if (s.phase === 'lobby' && document.activeElement && document.activeElement.closest && document.activeElement.closest('.settings:not(.roster)')) {
       renderPlayers(); // Eingabe in den Einstellungen nicht unterbrechen
       return;
     }

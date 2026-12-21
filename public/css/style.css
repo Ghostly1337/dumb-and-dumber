@@ -644,3 +644,36 @@ select {
 button.pick { justify-content: flex-start; min-height: 52px; font-size: 1.1rem; text-align: left; flex-wrap: wrap; overflow-wrap: anywhere; }
 button.pick.taken { border-style: dashed; }
 .pick-note { font-size: .8rem; font-weight: 500; color: var(--grau); }
+
+/* Mockup: Spiel-Einstellungen als Zettel auf der Tafel (Karopapier, Kuli) */
+.lobby .settings {
+  --k: 22px;
+  background-color: var(--papier);
+  background-image: linear-gradient(var(--karo) 1px, transparent 1px), linear-gradient(90deg, var(--karo) 1px, transparent 1px);
+  background-size: var(--k) var(--k);
+  color: var(--kuli);
+  padding: 1.4rem 1.6rem 1.6rem;
+  border: 0;
+  border-radius: 2px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 18px 30px -18px rgba(0, 0, 0, .9);
+  transform: rotate(-.5deg);
+  margin-top: 1.6rem;
+}
+.lobby .settings.roster { transform: rotate(.6deg); }
+.lobby .settings label { font-family: var(--hand); font-weight: 600; color: var(--kuli); }
+.lobby .settings .hint { font-family: system-ui, sans-serif; font-weight: 400; color: color-mix(in srgb, var(--kuli) 75%, var(--papier)); }
+.lobby .settings input, .lobby .settings select, .lobby .settings textarea {
+  background: transparent; color: var(--kuli); border: 0; border-bottom: 2px solid var(--kuli); border-radius: 0;
+  font-family: var(--hand); font-size: 1.25rem; font-weight: 600; padding: .2rem .1rem;
+}
+.lobby .settings textarea { border: 2px solid color-mix(in srgb, var(--kuli) 40%, transparent); }
+.lobby .settings textarea::placeholder { color: color-mix(in srgb, var(--kuli) 45%, var(--papier)); }
+.lobby .settings select option { color: #111; }
+.roster-title { margin: 0; font-family: var(--hand); font-weight: 600; }
+.roster-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem .5rem; }
+.roster-list li { display: inline-flex; align-items: center; gap: .2rem; font-family: var(--hand); font-weight: 600; font-size: 1.2rem; padding: .1rem .2rem .1rem .5rem; border: 2px solid var(--kuli); border-radius: 4px; }
+.roster-list li.here { background: color-mix(in srgb, var(--kuli) 12%, transparent); }
+.roster-list li.here::before { content: "✓"; margin-right: .1rem; }
+.roster-del { background: none; border: 0; color: inherit; font-size: 1.2rem; line-height: 1; padding: .1rem .35rem; cursor: pointer; }
+.roster-add { display: flex; gap: .6rem; align-items: end; }
+.roster-add input { flex: 1; }
