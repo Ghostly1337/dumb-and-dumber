@@ -1,9 +1,23 @@
 name: CI
 
+# Wann läuft die CI? (Actions-Minuten sparen, Dez. 2026)
+# - pull_request: jeder PR wird geprüft (wie bisher).
+# - push nur auf main: prüft den gemergten Stand und legt den npm-Cache an, den die PRs mitbenutzen.
+#   Früher lief "push" auf jedem Branch zusätzlich zum PR, also jeder PR-Push doppelt.
+# - Reine Doku-Änderungen (README.md, CLAUDE.md) lösen keinen Lauf aus. Es gibt keine
+#   Pflicht-Checks, deshalb bleibt dabei kein PR hängen.
 on:
   push:
+    branches: [main]
+    paths-ignore: ["README.md", "CLAUDE.md"]
   pull_request:
+    paths-ignore: ["README.md", "CLAUDE.md"]
   workflow_dispatch:
+
+# Kommt ein neuer Push auf denselben PR/Branch, wird der alte, jetzt veraltete Lauf abgebrochen.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
