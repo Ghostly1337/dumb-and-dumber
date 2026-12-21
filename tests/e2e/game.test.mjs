@@ -489,6 +489,9 @@ test('Wiederbeitritt: Neuladen, zweiter Tab und neues Gerät landen auf demselbe
   // Neues Gerät (anderer Browser, Speicher leer): gleicher Name übernimmt Bens Platz
   await ben.context().close();
   await host.locator('#players li.offline', { hasText: 'Ben' }).waitFor();
+  // Im laufenden Spiel erst nach Freigabe durch den Host
+  await host.click('#players li.offline button:has-text("frei")');
+  await host.locator('#players li.offline .tag', { hasText: 'frei' }).waitFor();
   const ben2 = await newPage({ width: 390, height: 800 });
   await ben2.goto(`${base}/play.html?r=${room}`);
   await ben2.fill('#name', 'Ben');

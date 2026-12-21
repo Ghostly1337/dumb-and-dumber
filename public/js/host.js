@@ -176,6 +176,9 @@
         el('span.pact',
           s.phase !== 'lobby' && !p.spectator ? btn('−', () => act('lives', { id: p.id, delta: -1 }), 'mini', { 'aria-label': `${p.name}: Leben abziehen` }) : null,
           s.phase !== 'lobby' && !p.spectator ? btn('+', () => act('lives', { id: p.id, delta: 1 }), 'mini', { 'aria-label': `${p.name}: Leben dazu` }) : null,
+          // Offline im laufenden Spiel: Platz für ein neues Handy freigeben (sonst ist er geschützt)
+          s.phase !== 'lobby' && !p.online && !p.freed ? btn('frei', () => act('free', { id: p.id }), 'mini', { 'aria-label': `Platz von ${p.name} für ein neues Gerät freigeben`, title: 'Neues Gerät darf diesen Platz übernehmen' }) : null,
+          s.phase !== 'lobby' && !p.online && p.freed ? el('span.tag', 'frei') : null,
           !p.out ? btn('×', () => { if (confirmKick(p)) act('kick', { id: p.id }); }, 'mini.danger', { 'aria-label': `${p.name} entfernen` }) : null));
       plist.append(li);
     });
