@@ -34,10 +34,14 @@ test('Namensliste: Spieler wählen ihren Namen, belegte sind gesperrt, Neu wähl
   await host.locator('#room').filter({ hasText: /Raum [A-Z]{4}/ }).waitFor();
   const room = (await host.textContent('#room')).replace('Raum ', '').trim();
 
-  // Host trägt Namen ein (einer pro Zeile), die Liste gilt sofort
-  await host.fill('#rosterInput', 'Anna\nBen\n\nCem\nben');
-  await host.locator('#rosterInput').dispatchEvent('change');
-  await host.locator('body').click({ position: { x: 5, y: 300 } });
+  // Host trägt Namen einzeln ein (Enter oder „Hinzufügen“), die Liste gilt sofort; doppelte zählen nicht
+  for (const n of ['Anna', 'Ben', '  ', 'Cem']) {
+    await host.fill('#rosterInput', n);
+    await host.press('#rosterInput', 'Enter');
+  }
+  await host.locator('.roster-list li', { hasText: 'Cem' }).waitFor();
+  await host.fill('#rosterInput', 'ben');
+  await host.click('.roster button[type=submit]');
   await host.locator('#rosterStatus', { hasText: '0 von 3 da. Fehlen noch: Anna, Ben, Cem' }).waitFor();
 
   // Handy über den QR-Link: Knöpfe statt Namensfeld
@@ -75,10 +79,11 @@ test('Namensliste: Spieler wählen ihren Namen, belegte sind gesperrt, Neu wähl
   await ben.locator('#me .pname').filter({ hasText: 'Ben' }).waitFor();
   assert.equal(await host.locator('#players .pl').count(), 2);
 
-  // Liste leeren: wieder freie Eingabe
-  await host.fill('#rosterInput', '');
-  await host.locator('#rosterInput').dispatchEvent('change');
-  await host.locator('body').click({ position: { x: 5, y: 300 } });
+  // Liste leeren (jeden Namen per × entfernen): wieder freie Eingabe
+  for (const n of ['Anna', 'Ben', 'Cem']) {
+    await host.click(`.roster-del[aria-label="${n} entfernen"]`);
+    await host.locator('.roster-list li', { hasText: n }).waitFor({ state: 'detached' });
+  }
   const cem = await newPage({ width: 390, height: 800 });
   await cem.goto(`${base}/play.html?r=${room}`);
   await cem.waitForTimeout(500);
